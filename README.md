@@ -153,6 +153,16 @@ How it works:
 - `icon.svg`, `favicon.ico`, `icon-192.png`, `icon-512.png` and `apple-touch-icon.png` are the site icons. `og.png` is the picture shown when someone shares the link.
 - `terms.html` and `privacy.html` are the Terms and Privacy Policy. Their contact address is grade-book@foundable.app.
 
+## Security
+
+- Every table has row-level security. People can only read or change their own grades. Payment status (`access`) can't be changed by users at all; only the Stripe webhook can set it. Logged-out visitors have no table access.
+- Friend data is only read through database functions that check the friendship and the sharing choice.
+- The Stripe webhook rejects any request without a valid `Stripe-Signature`, so payments can't be faked. Prices and quantity live in the Stripe Payment Link, not in the app.
+- All grade data is cleaned when it's loaded (from the browser, the account or an imported backup file), and all text is escaped when shown, so scripts in names or files can't run. Imports over 2 MB are refused.
+- Size limits: a gradebook can be up to 1 MB, and shared stats up to 30 classes.
+- The only key in this repo is Supabase's publishable key, which is meant to be public. Never commit the service role key, the Stripe secret key, or `whsec_` signing secrets.
+- Passwords need at least 8 characters. Set the same minimum in Supabase: Authentication > Sign In / Providers > Email > Minimum password length.
+
 ## Friends
 
 Everyone picks a username at sign-up (3 to 20 lowercase letters, numbers or `_`, unique, can't be changed). Accounts made before usernames existed pick one the first time they open the Friends tab.
@@ -161,7 +171,7 @@ Everyone picks a username at sign-up (3 to 20 lowercase letters, numbers or `_`,
 - `friendships` has one row per pair, `pending` or `accepted`. `shared_stats` holds the GPA and class letters someone chose to share. `friend_events` and `high_fives` hold grade-ups and high fives.
 - The app only uses database functions for friends: `username_available`, `set_username`, `send_friend_request`, `respond_friend_request`, `remove_friend`, `get_friends`, `get_feed`, `high_five` and `record_grade_up`. Nobody can read `friendships`, `friend_events`, `high_fives` or anyone else's `shared_stats` directly. `get_friends` only returns grades for accepted friends, at the level each friend chose.
 
-Two accounts are free forever: beckettdunne@gmail.com and 29baberke@ecfs.org. To give someone else free access for good, run this in the SQL Editor with their email:
+Two accounts are free forever (the owner's and one friend's). To give someone else free access for good, run this in the SQL Editor with their email:
 
 ```sql
 update public.access set free_forever = true, paid_at = coalesce(paid_at, now()), note = 'free forever'

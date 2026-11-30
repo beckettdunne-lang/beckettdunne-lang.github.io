@@ -84,7 +84,7 @@ alter table public.access add column if not exists free_forever boolean not null
 update public.access a
 set free_forever = true, paid_at = coalesce(a.paid_at, now()), note = 'free forever'
 from auth.users u
-where u.id = a.user_id and lower(u.email) in ('29baberke@ecfs.org', 'beckettdunne@gmail.com');
+where u.id = a.user_id and lower(u.email) in ('owner@example.com', 'friend@example.com'); -- the real addresses are not kept in this public file
 
 drop policy if exists "Add own grades" on public.gradebooks;
 drop policy if exists "Update own grades" on public.gradebooks;
@@ -420,3 +420,20 @@ create policy "Update own grades" on public.gradebooks
     and exists (select 1 from public.access a
                 where a.user_id = (select auth.uid())
                   and (a.free_forever or a.paid_at is not null or a.trial_ends_at > now())));
+
+-- ---------- Security hardening ----------
+-- Size limits so nobody can fill the database or send friends huge data.
+alter table public.gradebooks add constraint gradebooks_json_size check (octet_length(json) <= 1000000);
+alter table public.shared_stats add constraint shared_stats_classes_shape check (
+  jsonb_typeof(classes) = 'array' and jsonb_array_length(classes) <= 30 and octet_length(classes::text) <= 6000);
+alter table public.shared_stats add constraint shared_stats_gpa_range check (gpa is null or (gpa >= 0 and gpa <= 10));
+alter table public.friend_events add constraint friend_events_letter_shape check (letter ~ '^[A-Za-z0-9+-]{1,4}$');
+
+-- Logged-out visitors never need table access; row-level security already blocks them, this is a second layer.
+revoke all on public.gradebooks, public.access, public.profiles, public.friendships,
+  public.shared_stats, public.friend_events, public.high_fives from anon;
+
+-- Signed-in users only use these tables through the checked database functions, or not at all.
+revoke insert, update, delete, truncate on public.access, public.friendships, public.friend_events, public.high_fives from authenticated;
+revoke select on public.friendships, public.friend_events, public.high_fives from authenticated;
+revoke truncate, references, trigger on public.gradebooks, public.profiles, public.shared_stats from authenticated;

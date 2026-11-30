@@ -345,6 +345,38 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const f1=n=>(Math.round(n*10)/10).toFixed(1);
 const DEFAULT_SCALE=[["A",94,4.0],["A-",90,3.7],["B+",87,3.3],["B",84,3.0],["B-",80,2.7],["C+",77,2.3],["C",74,2.0],["C-",70,1.7],["D",65,1.0],["F",0,0]].map(([l,min,gp])=>({l,min,gp}));
 const STATUSES={'':'Graded','CR':'CR · Credit earned','NC':'NC · No credit earned','INC':'INC · Incomplete','MED':'MED · Medical leave'};
+/* ---------- data cleaning ----------
+   Grade data can come from this browser, the account, or a backup file someone imports. A file could be
+   made by anyone, so before the app shows any of it, every field is checked: ids are short letters and
+   numbers, colors come from the app's own list, numbers are numbers, text is a limited-length string,
+   and lists are capped. Text is still escaped wherever it's shown. */
+const SAFE_ID=/^[A-Za-z0-9_-]{1,40}$/;
+const cId=v=>typeof v==='string'&&SAFE_ID.test(v)?v:uid();
+const cStr=(v,n=120)=>v==null?'':String(v).slice(0,n);
+const cNum=(v,d)=>isNum(v)&&isFinite(+v)?+v:d;
+const cOptNum=v=>isNum(v)&&isFinite(+v)?+v:'';
+const cDate=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)?v:'';
+function cleanData(d){
+  if(!d||typeof d!=='object'||!Array.isArray(d.semesters)) return null;
+  const sems=d.semesters.filter(x=>x&&typeof x==='object').slice(0,20).map(sm=>({
+    id:cId(sm.id), name:cStr(sm.name,60)||'Semester', start:cDate(sm.start), end:cDate(sm.end),
+    classes:(Array.isArray(sm.classes)?sm.classes:[]).filter(c=>c&&typeof c==='object').slice(0,30).map(c=>{
+      const cats=(Array.isArray(c.categories)?c.categories:[]).filter(k=>k&&typeof k==='object').slice(0,20).map(k=>({
+        id:cId(k.id), name:cStr(k.name,60)||'Category', weight:cNum(k.weight,0), minPts:cOptNum(k.minPts), maxPts:cOptNum(k.maxPts),
+        items:(Array.isArray(k.items)?k.items:[]).filter(i=>i&&typeof i==='object').slice(0,500).map(i=>({
+          id:cId(i.id), name:cStr(i.name,120)||'Untitled', score:cOptNum(i.score), max:cNum(i.max,100)>0?cNum(i.max,100):100, whatIf:!!i.whatIf, date:cDate(i.date)}))}));
+      const out={id:cId(c.id), name:cStr(c.name,60)||'Untitled class', credits:cNum(c.credits,1), color:COLORS.includes(c.color)?c.color:COLORS[0],
+        mode:c.mode==='points'?'points':'weighted', status:Object.prototype.hasOwnProperty.call(STATUSES,c.status)?c.status:'', example:!!c.example,
+        finalCat:cats.some(k=>k.id===c.finalCat)?c.finalCat:null, finalPoints:cNum(c.finalPoints,100), categories:cats};
+      if(c.catsChecked===false) out.catsChecked=false; else if(c.catsChecked===true) out.catsChecked=true;
+      return out; })}));
+  if(!sems.length) return null;
+  const scale=(Array.isArray(d.scale)?d.scale:DEFAULT_SCALE).filter(r=>r&&typeof r==='object').slice(0,20)
+    .map(r=>({l:cStr(r.l,4).replace(/[^A-Za-z0-9+\-]/g,'')||'?', min:cNum(r.min,0), gp:cNum(r.gp,0)}));
+  const seen={}; if(d.seen&&typeof d.seen==='object') for(const [k,v] of Object.entries(d.seen)) if(SAFE_ID.test(k)) seen[k]=cStr(v,4);
+  return {v:1, updatedAt:cNum(d.updatedAt,0), name:cStr(d.name,60), curSem:sems.some(x=>x.id===d.curSem)?d.curSem:sems[0].id, semesters:sems,
+    scale:scale.length?scale:DEFAULT_SCALE.map(r=>({...r})), round:!!d.round, examples:!!d.examples, seen, ...(d.tourDone?{tourDone:1}:{})};
+}
 const COLORS=['blue','green','indigo','orange','pink','purple','red','teal'];
 
 function sample(){
@@ -374,7 +406,7 @@ function fresh(){const sem=sample();return {v:1,updatedAt:0,name:'',curSem:sem.i
 
 let S=null, lkey=KEY+'.local';
 const ui={route:{view:'loading'},wi:false,sync:'device',msg:'',range:'sem',focus:null,from:'dash',auth:{mode:'in',msg:'',email:''},acct:null,setup:null,carry:null,pay:null,payMsg:'',checking:false,prof:null,fr:{list:null,feed:null,msg:''}};
-function loadLocal(k){lkey=k; S=null; try{const raw=localStorage.getItem(k); if(raw) S=JSON.parse(raw);}catch(e){} if(S&&!Array.isArray(S.semesters)) S=null;}
+function loadLocal(k){lkey=k; S=null; try{const raw=localStorage.getItem(k); if(raw) S=cleanData(JSON.parse(raw));}catch(e){S=null;}}
 const firstName=()=>String((S&&S.name)||'').trim().split(/\s+/)[0]||'';
 const defaultCats=()=>[['Homework',20],['Quizzes',20],['Tests',35],['Final exam',25]].map(([name,weight])=>({id:uid(),name,weight,items:[]}));
 const pad2=n=>String(n).padStart(2,'0');
@@ -490,7 +522,7 @@ async function boot(){
   }catch(e){ ui.bootErr='Could not reach the sign-in service, so grades are saved on this device for now.'; useLocal(); }
 }
 function remoteNewer(x){ return x&&x.json&&(x.updatedAt||0)>((S&&S.updatedAt)||0); }
-function takeRemote(x){ try{S=JSON.parse(x.json); localStorage.setItem(lkey,x.json);}catch(e){} }
+function takeRemote(x){ try{const d=cleanData(JSON.parse(x.json)); if(!d) return; S=d; localStorage.setItem(lkey,JSON.stringify(S));}catch(e){} }
 async function pull(){
   const {data,error}=await sb.from('gradebooks').select('json,updated_at').eq('user_id',curUid).maybeSingle();
   if(error) throw error;
@@ -541,7 +573,7 @@ function authErr(e){
   if(c==='invalid_credentials'||m.includes('invalid login')) return "That email and password don't match.";
   if(c==='email_not_confirmed'||m.includes('not confirmed')) return 'Confirm your email first. Open the link in the email we sent you, then sign in.';
   if(c==='user_already_exists'||m.includes('already registered')) return "There's already an account with that email. Sign in instead.";
-  if(c==='weak_password'||m.includes('password should')) return 'Passwords need at least 6 characters.';
+  if(c==='weak_password'||m.includes('password should')) return 'Passwords need at least 8 characters.';
   if(c==='email_address_invalid'||m.includes('invalid format')||m.includes('is invalid')) return "That email address doesn't look right.";
   if(c==='same_password') return 'Pick a password different from your old one.';
   if(c==='over_email_send_rate_limit'||c==='over_request_rate_limit'||e&&e.status===429) return 'Too many tries. Wait a few minutes, then try again.';
@@ -556,7 +588,7 @@ async function authSubmit(){
   if(m==='up'){ ui.auth.name=name; ui.auth.username=username; if(!name){authMsg('Enter your name.');return;} const ue=usernameProblem(username); if(ue){authMsg(ue);return;} }
   if(m!=='newpw'){ ui.auth.email=email; if(!email){authMsg('Enter your email.');return;} }
   if(m!=='reset'&&!pw){authMsg(m==='newpw'?'Enter a new password.':'Enter your password.');return;}
-  if((m==='up'||m==='newpw')&&pw.length<6){authMsg('Passwords need at least 6 characters.');return;}
+  if((m==='up'||m==='newpw')&&pw.length<8){authMsg('Passwords need at least 8 characters.');return;}
   const btn=document.querySelector('[data-act="auGo"]'); if(btn) btn.disabled=true; authMsg('');
   try{
     if(m==='reset'){
@@ -628,7 +660,7 @@ function gpaOf(classes,wi){
   classes.forEach(c=>{if(c.status)return;const g=classGrade(c,wi);if(g==null)return;const cc=+c.credits||0;cr+=cc;pts+=cc*letterFor(g).gp;});
   return cr?{gpa:pts/cr,cr}:null;
 }
-const gcls=l=>'g-'+(l||'S')[0];
+const gcls=l=>'g-'+(/^[A-F]/.test(String(l||''))?String(l)[0]:'S');
 function finalCatOf(c){
   return c.categories.find(k=>k.id===c.finalCat)||c.categories.find(k=>/final/i.test(k.name))||[...c.categories].reverse().find(k=>!k.items.length)||c.categories[c.categories.length-1];
 }
@@ -739,10 +771,25 @@ async function loadFriends(){
   if(!sb||!curUid||!ui.prof||!ui.prof.username) return;
   try{
     const [a,b]=await Promise.all([sb.rpc('get_friends'),sb.rpc('get_feed')]);
-    if(!a.error) ui.fr.list=a.data||[];
-    if(!b.error) ui.fr.feed=b.data||{events:[],high_fives:[]};
+    if(!a.error) ui.fr.list=cleanFriends(a.data);
+    if(!b.error) ui.fr.feed=cleanFeed(b.data);
   }catch(e){}
   if((ui.route.view==='friends'||ui.route.view==='dash')&&!document.querySelector('.scrim')&&!document.getElementById('tour')) render(); else renderTabs();
+}
+// Friend data comes from other people's accounts, so check its shape before showing it.
+const UUID_RE=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i, LETTER_RE=/^[A-Za-z0-9+\-]{1,4}$/;
+function cleanFriends(list){
+  return (Array.isArray(list)?list:[]).filter(f=>f&&UUID_RE.test(f.id)&&USERNAME_RE.test(f.username||'')).slice(0,500).map(f=>({
+    id:f.id, username:f.username, name:cStr(f.name,40), status:f.status==='accepted'?'accepted':'pending', incoming:!!f.incoming,
+    share:['none','gpa','letters'].includes(f.share)?f.share:null, gpa:isNum(f.gpa)&&+f.gpa>=0&&+f.gpa<=10?+f.gpa:null,
+    classes:Array.isArray(f.classes)?f.classes.filter(c=>c&&LETTER_RE.test(c.letter||'')).slice(0,30).map(c=>({name:cStr(c.name,60),letter:c.letter})):null}));
+}
+function cleanFeed(d){
+  const ev=(Array.isArray(d&&d.events)?d.events:[]).filter(e=>e&&Number.isSafeInteger(+e.id)&&LETTER_RE.test(e.letter||'')).slice(0,50)
+    .map(e=>({id:+e.id,name:cStr(e.name,40),username:cStr(e.username,20),class:cStr(e.class,60),letter:e.letter,at:cStr(e.at,40),mine:!!e.mine}));
+  const hf=(Array.isArray(d&&d.high_fives)?d.high_fives:[]).filter(h=>h&&LETTER_RE.test(h.letter||'')).slice(0,50)
+    .map(h=>({name:cStr(h.name,40),class:cStr(h.class,60),letter:h.letter,at:cStr(h.at,40)}));
+  return {events:ev,high_fives:hf};
 }
 let pubTimer=null, pubKey='';
 function sharePayload(){
@@ -1010,7 +1057,7 @@ function authView(){
   const a=ui.auth, m=a.mode;
   return `<header class="lt" style="padding-top:40px"><div><div class="eyebrow">Grade Book</div><h1>${m==='up'?'Create your account':m==='reset'?'Reset your password':m==='newpw'?'Choose a new password':'Sign in'}</h1></div>
    <p class="note" style="font-size:15px">${m==='reset'?"Enter your email and you'll get a link to reset your password.":m==='newpw'?'Type a new password for your account.':'Your grades save to your account, so they show up on your phone and your computer. Only you can see them.'}</p></header>
-  <form id="au-f" class="glass list" novalidate style="margin:0">${m==='up'?`<div class="fr"><label for="au-n">Name</label><input id="au-n" autocomplete="name" autocapitalize="words" value="${esc(a.name||'')}" placeholder="Your name"></div><div class="fr"><label for="au-u">Username</label><input id="au-u" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" value="${esc(a.username||'')}" placeholder="sam_lee"></div>`:''}${m==='newpw'?'':`<div class="fr"><label for="au-e">Email</label><input id="au-e" type="email" autocomplete="email" inputmode="email" value="${esc(a.email||'')}" placeholder="you@example.com"></div>`}${m==='reset'?'':`<div class="fr"><label for="au-p">${m==='newpw'?'New password':'Password'}</label><input id="au-p" type="password" autocomplete="${m==='up'||m==='newpw'?'new-password':'current-password'}" placeholder="${m==='up'||m==='newpw'?'At least 6 characters':'Password'}"></div>`}<button type="submit" hidden></button></form>
+  <form id="au-f" class="glass list" novalidate style="margin:0">${m==='up'?`<div class="fr"><label for="au-n">Name</label><input id="au-n" autocomplete="name" autocapitalize="words" value="${esc(a.name||'')}" placeholder="Your name"></div><div class="fr"><label for="au-u">Username</label><input id="au-u" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" value="${esc(a.username||'')}" placeholder="sam_lee"></div>`:''}${m==='newpw'?'':`<div class="fr"><label for="au-e">Email</label><input id="au-e" type="email" autocomplete="email" inputmode="email" value="${esc(a.email||'')}" placeholder="you@example.com"></div>`}${m==='reset'?'':`<div class="fr"><label for="au-p">${m==='newpw'?'New password':'Password'}</label><input id="au-p" type="password" autocomplete="${m==='up'||m==='newpw'?'new-password':'current-password'}" placeholder="${m==='up'||m==='newpw'?'At least 8 characters':'Password'}"></div>`}<button type="submit" hidden></button></form>
   ${m==='up'?`<p class="note" style="margin-top:-10px">Friends add you by your username. Use 3 to 20 lowercase letters, numbers or _. You can't change it later.</p>`:''}
   <div id="au-msg" class="note" role="status" style="min-height:1.2em;margin-top:-10px;color:${a.ok?'var(--green)':'var(--red)'}">${esc(a.msg||'')}</div>
   <button class="btn block" data-act="auGo">${m==='up'?'Create account':m==='reset'?'Send reset link':m==='newpw'?'Save password':'Sign in'}</button>
@@ -1510,10 +1557,11 @@ async function exportData(){
 }
 document.addEventListener('change',e=>{
   if(e.target.id!=='imp'||!e.target.files[0]) return;
+  if(e.target.files[0].size>2e6){ ui.msg='That file is too big to be a grade export.'; e.target.value=''; render(); return; }
   const r=new FileReader();
   r.onload=()=>{
     let d;
-    try{d=JSON.parse(r.result); if(!d||!Array.isArray(d.semesters)||!d.semesters.length||!Array.isArray(d.scale)) throw 0;}
+    try{d=cleanData(JSON.parse(r.result)); if(!d) throw 0;}
     catch(err){ui.msg='That file is not a grade export. Pick a file made with Export grades.'; render(); return;}
     if(!d.semesters.some(x=>x.id===d.curSem)) d.curSem=d.semesters[0].id;
     if(!S||ui.route.view==='setup'){ S=d; save(); ui.setup=null; afterLoad(); return; }

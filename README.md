@@ -190,7 +190,7 @@ In the old Grade Book, go to Settings > Export grades. In this one, sign in, the
 
 ## Keeping Supabase awake
 
-The free Supabase plan pauses a project after about a week with no activity. `.github/workflows/keep-supabase-awake.yml` runs a small database query every day at 15:37 UTC so that doesn't happen. It reads the URL and key from `supabase-config.js`, so it needs no secrets. To run it by hand, open the Actions tab, choose "Keep Supabase awake", then "Run workflow".
+The free Supabase plan pauses a project after about a week with no activity. `.github/workflows/keep-supabase-awake.yml` calls the public `username_available` database function every day at 15:37 UTC so that doesn't happen. It reads the URL and key from `supabase-config.js`, so it needs no secrets. To run it by hand, open the Actions tab, choose "Keep Supabase awake", then "Run workflow".
 
 If a run fails, GitHub emails the repo owner. A failure usually means the project is already paused. Restore it in the Supabase dashboard.
 

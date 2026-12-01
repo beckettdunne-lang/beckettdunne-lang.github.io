@@ -1,8 +1,8 @@
 # Free Supabase projects pause after about a week with no activity.
 # This runs a tiny database query once a day so the project stays awake.
 # It reads the URL and publishable key from supabase-config.js, so there is nothing to set up.
-# The query asks for one row of `access`. Row-level security means it gets back [], which is fine:
-# the query still reaches the database.
+# It calls the public `username_available` function (the same one the sign-up form uses), which runs
+# a small query on the database. Logged-out visitors have no table access, so it can't read a table directly.
 name: Keep Supabase awake
 
 on:
@@ -33,8 +33,9 @@ jobs:
           fi
           for attempt in 1 2 3; do
             code=$(curl -sS -o body.txt -w '%{http_code}' --max-time 30 \
-              -H "apikey: $key" -H "Authorization: Bearer $key" \
-              "$url/rest/v1/access?select=user_id&limit=1") || code=000
+              -H "apikey: $key" -H "Authorization: Bearer $key" -H "Content-Type: application/json" \
+              -X POST -d '{"p_username":"keep_awake_ping"}' \
+              "$url/rest/v1/rpc/username_available") || code=000
             echo "Attempt $attempt: HTTP $code"
             cat body.txt 2>/dev/null; echo
             if [ "$code" = "200" ]; then exit 0; fi

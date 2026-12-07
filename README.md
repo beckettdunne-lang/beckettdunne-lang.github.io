@@ -153,6 +153,13 @@ How it works:
 - `icon.svg`, `favicon.ico`, `icon-192.png`, `icon-512.png` and `apple-touch-icon.png` are the site icons. `og.png` is the picture shown when someone shares the link.
 - `terms.html` and `privacy.html` are the Terms and Privacy Policy. Their contact address is grade-book@foundable.app.
 
+## Semesters
+
+- The dashboard always shows the semester you're in today (the one whose dates include today). The Grades tab shows whichever semester you tap, so you can look back at past ones.
+- **Reorder** on the Grades tab moves semesters left or right.
+- Once a semester's last day has passed, it's locked: assignments can't be added, changed or imported, What-if and the final-exam calculator are hidden, and it shows no warnings. A red banner says so. You can still add, edit and delete classes, and set each class's **final grade** (a letter from the grade scale). A final grade replaces the calculated grade in the GPA and on the report card.
+- To unlock a semester, edit its last day to a later date.
+
 ## Security
 
 - Every table has row-level security. People can only read or change their own grades. Payment status (`access`) can't be changed by users at all; only the Stripe webhook can set it. Logged-out visitors have no table access.

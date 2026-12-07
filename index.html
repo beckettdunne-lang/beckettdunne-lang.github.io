@@ -215,6 +215,11 @@ h1{font-family:var(--font-d);font-size:34px;line-height:1.1;font-weight:700;lett
 .warn .row{align-items:flex-start}
 .warn .ic{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;flex:none;color:#fff;margin-top:1px}
 .warn .ic svg{width:16px;height:16px}
+.ended{display:flex;gap:10px;align-items:flex-start;background:rgba(229,51,42,.08);border:1.5px solid var(--red);border-radius:16px;padding:12px 14px;font-size:14px;line-height:1.45;color:var(--fg)}
+.ended b{color:var(--red)} .ended-ic{color:var(--red);font-weight:800;font-size:18px;line-height:1.1} .ended .addrow{font-size:14px}
+.final-card{border-radius:20px;padding:16px;display:grid;gap:10px}
+.final-card .fc-top{display:flex;align-items:center;justify-content:space-between}.final-card small{font-size:12px;font-weight:700;color:var(--fg2);text-transform:uppercase;letter-spacing:.05em}
+.final-card .badge{font-size:20px;min-width:56px;padding:6px 10px}.final-card p{margin:0;font-size:14px;line-height:1.45;color:var(--fg2)}
 .ic.orange{background:var(--orange)} .ic.red{background:var(--red)} .ic.blue{background:var(--accent)} .ic svg{width:18px;height:18px}
 /* What-if glow around the screen edges */
 #wiGlow{position:fixed;inset:0;z-index:5;pointer-events:none;opacity:0;transition:opacity .35s;
@@ -369,6 +374,7 @@ function cleanData(d){
         mode:c.mode==='points'?'points':'weighted', status:Object.prototype.hasOwnProperty.call(STATUSES,c.status)?c.status:'', example:!!c.example,
         finalCat:cats.some(k=>k.id===c.finalCat)?c.finalCat:null, finalPoints:cNum(c.finalPoints,100), categories:cats};
       if(c.catsChecked===false) out.catsChecked=false; else if(c.catsChecked===true) out.catsChecked=true;
+      if(typeof c.finalLetter==='string'&&/^[A-Za-z0-9+\-]{1,4}$/.test(c.finalLetter)) out.finalLetter=c.finalLetter;
       return out; })}));
   if(!sems.length) return null;
   const scale=(Array.isArray(d.scale)?d.scale:DEFAULT_SCALE).filter(r=>r&&typeof r==='object').slice(0,20)
@@ -641,6 +647,25 @@ function walkNext(){
 
 /* ---------- math ---------- */
 const sem=()=>S.semesters.find(s=>s.id===S.curSem)||S.semesters[0];
+// The semester you're in today. The dashboard always shows this one, even while you look back at a past
+// semester on the Grades tab: first a semester whose dates include today, then the picked one if it isn't
+// over, then any semester that isn't over, then the one that ended most recently.
+function nowSem(){
+  const T=todayStr(), A=S.semesters;
+  const inNow=A.filter(x=>isDate(x.start)&&isDate(x.end)&&x.start<=T&&T<=x.end).sort((a,b)=>a.start<b.start?1:-1)[0];
+  if(inNow) return inNow;
+  const cur=sem(); if(!semOver(cur)) return cur;
+  const open=A.find(x=>!semOver(x)); if(open) return open;
+  return A.slice().sort((a,b)=>(a.end||'')<(b.end||'')?1:-1)[0]||cur;
+}
+// A semester is over once its last day has passed. Its grades are then locked: no edits, no warnings.
+const semOf=c=>S.semesters.find(x=>x.classes.includes(c));
+const semOver=x=>!!(x&&isDate(x.end)&&x.end<todayStr());
+const classLocked=c=>semOver(semOf(c));
+function endedBanner(x,editable){
+  return `<section class="ended" role="note"><span class="ended-ic" aria-hidden="true">⚠︎</span><div><b>${esc(x.name)} is over.</b> It ended ${shortDate(x.end)}, so its assignments are locked. You can still add or remove classes and enter each class's final grade.${editable?` <button class="addrow" data-act="editSem" data-id="${x.id}">Wrong date? Change it</button>`:''}</div></section>`;
+}
+function lockedToast(c){ const x=c?semOf(c):sem(); toast(`${x?x.name:'This semester'} is over, so its assignments are locked. You can still set each class's final grade.`); }
 const findClass=id=>{for(const s of S.semesters){const c=s.classes.find(c=>c.id===id);if(c)return c;}return null;};
 function catStats(cat,wi,filt){
   let items=cat.items.filter(i=>isNum(i.score)&&+i.max>0&&(wi||!i.whatIf)&&(!filt||filt(i)));
@@ -654,10 +679,12 @@ function classGrade(c,wi,skip,filt){
   return tw?acc/tw:null;
 }
 const sortedScale=()=>[...S.scale].sort((a,b)=>b.min-a.min);
+// The final grade a student entered for a class in a past semester (a row of the grade scale), if any.
+const finalOf=c=>c&&c.finalLetter?S.scale.find(r=>r.l===c.finalLetter)||null:null;
 function letterFor(p){const v=S.round?Math.round(p):p;const sc=sortedScale();return sc.find(r=>v>=r.min)||sc[sc.length-1];}
 function gpaOf(classes,wi){
   let cr=0,pts=0;
-  classes.forEach(c=>{if(c.status)return;const g=classGrade(c,wi);if(g==null)return;const cc=+c.credits||0;cr+=cc;pts+=cc*letterFor(g).gp;});
+  classes.forEach(c=>{if(c.status)return;const cc=+c.credits||0;const fl=finalOf(c);if(fl){cr+=cc;pts+=cc*fl.gp;return;}const g=classGrade(c,wi);if(g==null)return;cr+=cc;pts+=cc*letterFor(g).gp;});
   return cr?{gpa:pts/cr,cr}:null;
 }
 const gcls=l=>'g-'+(/^[A-F]/.test(String(l||''))?String(l)[0]:'S');
@@ -692,7 +719,7 @@ function letterBadge(key,L,extra=''){
 const ICON_WARN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.5 20h19z"/><path d="M12 10v4.5M12 17.5v.01"/></svg>';
 const ICON_DOWN='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>';
 function setupWarnings(c){
-  const out=[]; if(c.example) return out;
+  const out=[]; if(c.example||classLocked(c)) return out;
   if(c.catsChecked===false) out.push({c,kind:'setup',sev:'orange',icon:ICON_WARN,text:`${c.name} is using sample categories. Check them against your syllabus.`,short:'Using sample categories. Check your syllabus.'});
   else if(c.mode!=='points'&&c.categories.length){ const tw=c.categories.reduce((a,k)=>a+(+k.weight||0),0);
     if(Math.abs(tw-100)>0.01) out.push({c,kind:'weights',sev:'orange',icon:ICON_WARN,text:`${c.name}'s category weights add up to ${+tw.toFixed(2)}%, not 100%.`,short:`Weights add up to ${+tw.toFixed(2)}%, not 100%`}); }
@@ -700,6 +727,7 @@ function setupWarnings(c){
 }
 const needsCheck=c=>setupWarnings(c).length>0;
 function warningsFor(c){
+  if(classLocked(c)) return [];
   const out=setupWarnings(c); if(c.status) return out;
   const g=classGrade(c,false); if(g==null) return out;
   const L=letterFor(g), sc=sortedScale(), seen=(S.seen||{})[c.id];
@@ -793,7 +821,7 @@ function cleanFeed(d){
 }
 let pubTimer=null, pubKey='';
 function sharePayload(){
-  const s=sem(), g=gpaOf(s.classes,false);
+  const s=nowSem(), g=gpaOf(s.classes,false);
   const classes=s.classes.filter(c=>!c.example&&!c.status).map(c=>{const gr=classGrade(c,false); return gr==null?null:{name:String(c.name).slice(0,60),letter:letterFor(gr).l};}).filter(Boolean);
   return {gpa:g?Math.round(g.gpa*100)/100:null,classes};
 }
@@ -966,21 +994,23 @@ document.addEventListener('click',e=>{ if(e.target.closest('[data-help-close]'))
 document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&document.getElementById('helpPop')){ e.stopImmediatePropagation(); closeHelp(); } },true);
 
 function homeView(){
-  const s=sem(); const g=gpaOf(s.classes,ui.wi);
+  const s=sem(), over=semOver(s), WI=ui.wi&&!over; const g=gpaOf(s.classes,WI);
   const all=S.semesters.flatMap(x=>x.classes); const cum=gpaOf(all,ui.wi);
   const C=2*Math.PI*52, frac=g?Math.min(1,g.gpa/4):0, pf=ui.prev.ring; ui.prev.ring=frac;
   const ringAnim=!reduced()&&pf!==frac?`class="arc anim" style="--from:${C*(1-(pf??0))}"`:'class="arc"';
   const warns=wiFilter(s.classes.flatMap(warningsFor));
-  const chips=S.semesters.map(x=>`<button class="chip ${x.id===s.id?'on':''}" data-act="sem" data-id="${x.id}">${esc(x.name)}</button>`).join('')+
-    `<button class="chip" data-act="editSem">Rename</button><button class="chip add" data-act="addSem">+ Semester</button>`;
+  const chips=S.semesters.map(x=>`<button class="chip ${x.id===s.id?'on':''}" data-act="sem" data-id="${x.id}">${semOver(x)?'<span aria-label="Ended">🔒</span> ':''}${esc(x.name)}</button>`).join('')+
+    `<button class="chip" data-act="editSem">Rename</button>${S.semesters.length>1?'<button class="chip" data-act="reorderSem">Reorder</button>':''}<button class="chip add" data-act="addSem">+ Semester</button>`;
   const rows=s.classes.map(c=>{
-    const gr=classGrade(c,ui.wi); const L=gr==null?null:letterFor(gr);
-    const real=ui.wi?classGrade(c,false):gr, changed=ui.wi&&gr!=null&&(real==null||Math.abs(gr-real)>=0.05);
-    const right=c.status?`<span class="badge g-S">${c.status}</span>`:gr==null?`<span class="meta">No grades</span>`:`${changed?`<span class="num meta" style="color:var(--fg3)">${real==null?'–':f1(real)+'%'} →</span>`:''}<span class="num meta" ${changed?'style="color:var(--fg);font-weight:600"':''}>${f1(gr)}%</span>${letterBadge(c.id,L)}`;
+    const gr=classGrade(c,WI); const L=gr==null?null:letterFor(gr);
+    const real=WI?classGrade(c,false):gr, changed=WI&&gr!=null&&(real==null||Math.abs(gr-real)>=0.05);
+    const FL=over?finalOf(c):null;
+    const right=FL&&!c.status?`<span class="meta">Final</span>${letterBadge(c.id,FL)}`:over&&!c.status&&gr==null?`<span class="meta">No final grade</span>`:c.status?`<span class="badge g-S">${c.status}</span>`:gr==null?`<span class="meta">No grades</span>`:`${changed?`<span class="num meta" style="color:var(--fg3)">${real==null?'–':f1(real)+'%'} →</span>`:''}<span class="num meta" ${changed?'style="color:var(--fg);font-weight:600"':''}>${f1(gr)}%</span>${letterBadge(c.id,L)}`;
     return `<button class="row tap" data-act="open" data-id="${c.id}"><span class="dot" style="background:var(--c-${c.color})"></span><span class="main"><div class="t">${esc(c.name)}</div><div class="s">${+c.credits} credit${+c.credits===1?'':'s'} · ${c.mode==='points'?'Total points':'Weighted'}${c.status?' · not in GPA':''}${needsCheck(c)?' · <span style="color:var(--orange);font-weight:600">Check setup</span>':''}</div></span><span class="r">${right}<span class="chev">›</span></span></button>`;
   }).join('');
   return `<header class="lt"><div class="lt-row"><div><div class="eyebrow">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div><h1>Grades</h1></div>${wiSwitch()}</div><div class="chips">${chips}</div>
    <label class="search" for="q">${ICON_Q}<input id="q" type="search" placeholder="Search assignments" value="${esc(ui.q||'')}" autocomplete="off" aria-label="Search assignments in every class and semester"></label></header>
+  ${over?endedBanner(s,true):''}
   <div id="sr" style="display:contents">${searchResults(ui.q)}</div>
   <section class="glass sum"><div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="var(--fill)" stroke-width="11"/><circle cx="60" cy="60" r="52" fill="none" stroke="var(--accent)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-frac)}" ${ringAnim}/></svg><div class="v"><b class="num" ${g?`data-count="1" data-key="gpa" data-val="${g.gpa.toFixed(2)}" data-dec="2"`:''}>${g?g.gpa.toFixed(2):'–'}</b><span>GPA</span></div></div>
    <div class="stats"><div class="stat"><small>${esc(s.name)}</small><b class="num">${g?g.gpa.toFixed(2)+' GPA':'No graded classes'}</b></div><div class="stat"><small>Cumulative</small><b class="num">${cum?cum.gpa.toFixed(2):'–'}</b></div><div class="stat"><small>Credits in GPA</small><b class="num">${g?g.cr:0}</b></div>${ui.wi?(()=>{const rg=gpaOf(s.classes,false);return `<div class="stat"><small>Real GPA</small><b class="num">${rg?rg.gpa.toFixed(2):'–'}${rg&&g&&Math.abs(g.gpa-rg.gpa)>=0.005?` <span style="font-size:13px;color:${g.gpa>rg.gpa?'var(--green)':'var(--red)'}">${g.gpa>rg.gpa?'+':'−'}${Math.abs(g.gpa-rg.gpa).toFixed(2)} with what-if</span>`:''}</b></div>`;})():''}</div></section>
@@ -992,38 +1022,43 @@ function homeView(){
 }
 
 function classView(c){
-  const gr=classGrade(c,ui.wi), act=classGrade(c,false); const L=gr==null?null:letterFor(gr);
+  const lk=classLocked(c), WI=ui.wi&&!lk, FL=lk?finalOf(c):null;
+  const gr=classGrade(c,WI), act=classGrade(c,false); const L=gr==null?null:letterFor(gr);
   const cats=c.categories.map(k=>{
-    const st=catStats(k,ui.wi);
+    const st=catStats(k,WI);
     const items=k.items.map(i=>{
-      const has=isNum(i.score)&&+i.max>0; const p=has?i.score/i.max*100:null; const hidden=i.whatIf&&!ui.wi;
-      return `<button class="row tap ${i.whatIf?'whatif':''}" data-act="editItem" data-cat="${k.id}" data-id="${i.id}"><span class="main"><div class="t ${hidden?'struck':''}">${esc(i.name)}${i.whatIf?'<span class="pill">What-if</span>':''}</div><div class="s num">${has?`${+i.score} / ${+i.max}`:'Not graded'}${i.date?' · '+shortDate(i.date):''}${hidden?' · turn on What-if to count':''}</div></span><span class="r num">${p==null?'':f1(p)+'%'}</span></button>`;
+      const has=isNum(i.score)&&+i.max>0; const p=has?i.score/i.max*100:null; const hidden=i.whatIf&&!WI;
+      return `<${lk?'div':'button'} class="row ${lk?'':'tap'} ${i.whatIf?'whatif':''}" ${lk?'':`data-act="editItem" data-cat="${k.id}" data-id="${i.id}"`}><span class="main"><div class="t ${hidden?'struck':''}">${esc(i.name)}${i.whatIf?'<span class="pill">What-if</span>':''}</div><div class="s num">${has?`${+i.score} / ${+i.max}`:'Not graded'}${i.date?' · '+shortDate(i.date):''}${hidden?' · turn on What-if to count':''}</div></span><span class="r num">${p==null?'':f1(p)+'%'}</span></${lk?'div':'button'}>`;
     }).join('');
     const head=c.mode==='points'?`${esc(k.name)}${isNum(k.minPts)&&isNum(k.maxPts)?` · ${+k.minPts}–${+k.maxPts} pts each`:''}`:`${esc(k.name)} · ${+k.weight}%${+k.weight?'':' (not counted)'}`;
-    return `<section><div class="sec-h"><span>${head}</span><span class="num">${st.pct==null?'–':f1(st.pct)+'%'}</span></div><div class="glass list">${items}<button class="row tap addrow" data-act="addItem" data-cat="${k.id}">+ Add assignment</button></div></section>`;
+    return `<section><div class="sec-h"><span>${head}</span><span class="num">${st.pct==null?'–':f1(st.pct)+'%'}</span></div><div class="glass list">${items}${lk?(items?'':'<div class="row"><span class="main"><div class="s">No assignments</div></span></div>'):`<button class="row tap addrow" data-act="addItem" data-cat="${k.id}">+ Add assignment</button>`}</div></section>`;
   }).join('');
   const tw=c.categories.reduce((a,k)=>a+(+k.weight||0),0);
-  const unset=c.catsChecked===false&&!c.example;
+  const unset=c.catsChecked===false&&!c.example&&!lk;
   const cw=wiFilter(warningsFor(c)).filter(w=>!(unset&&w.kind==='setup'));
   const hasWi=c.categories.some(k=>k.items.some(i=>i.whatIf));
   const setupCard=unset?`<section class="glass setup-card"><div class="t">Set up ${esc(c.name)}'s categories first</div>
    <p>This class still uses sample categories (${esc(c.categories.map(k=>k.name+(c.mode==='points'?'':' '+(+k.weight)+'%')).join(', '))}). Until they match the syllabus, the grade below is only an estimate.</p>
    <button class="btn block" data-act="editClass" data-id="${c.id}">Enter categories from the syllabus</button></section>`:'';
-  const cmp=ui.wi&&!c.status?(()=>{ const La=act==null?null:letterFor(act), d=act!=null&&gr!=null?gr-act:null;
+  const cmp=WI&&!c.status?(()=>{ const La=act==null?null:letterFor(act), d=act!=null&&gr!=null?gr-act:null;
     return `<div class="cmp"><div class="side"><small>Real grade</small><b class="num">${act==null?'–':f1(act)+'%'}</b>${La?`<span class="badge ${gcls(La.l)}">${La.l}</span>`:''}</div><span class="arr" aria-hidden="true">→</span><div class="side wi"><small>With what-if</small><b class="num">${gr==null?'–':f1(gr)+'%'}</b>${L?`<span class="badge ${gcls(L.l)}">${L.l}</span>`:''}</div></div>
      <div class="cmp-d ${d==null||Math.abs(d)<0.05?'':d>0?'up':'down'}">${!hasWi?'Add an assignment and turn on What-if score to try a grade.':d==null?'':Math.abs(d)<0.05?'No change from your real grade.':`${d>0?'+':'−'}${f1(Math.abs(d))}%${La&&L&&La.l!==L.l?` · ${La.l} → ${L.l}`:''}`}</div>`; })():'';
-  return `<div class="nav"><button class="navbtn glass" data-act="${ui.from==='dash'?'dash':'home'}">‹ ${ui.from==='dash'?'Dashboard':'Grades'}</button><div class="nav-r"><button class="navbtn glass" data-act="importItems" data-id="${c.id}">Import</button><button class="navbtn glass" data-act="editClass" data-id="${c.id}">Edit</button></div></div>
+  return `<div class="nav"><button class="navbtn glass" data-act="${ui.from==='dash'?'dash':'home'}">‹ ${ui.from==='dash'?'Dashboard':'Grades'}</button><div class="nav-r">${lk?'':`<button class="navbtn glass" data-act="importItems" data-id="${c.id}">Import</button>`}<button class="navbtn glass" data-act="editClass" data-id="${c.id}">Edit</button></div></div>
+  ${lk?endedBanner(semOf(c),false):''}
+  ${lk&&!c.status?`<section class="glass final-card"><div class="fc-top"><small>Final grade</small>${FL?`<span class="badge ${gcls(FL.l)}">${esc(FL.l)}</span>`:'<b>Not set</b>'}</div>
+   <p>${FL?'This is the grade that counts toward your GPA.':'Enter the final grade from your report card so your GPA is right.'}${act!=null?` From assignments, the grade works out to ${f1(act)}% (${letterFor(act).l}).`:''}</p>
+   <button class="btn ${FL?'ghost ':''}block" data-act="editClass" data-id="${c.id}">${FL?'Change final grade':'Set final grade'}</button></section>`:''}
   ${setupCard}
   <section class="glass hero"><div class="meta"><span class="dot" style="display:inline-block;background:var(--c-${c.color});margin-right:6px"></span>${esc(c.name)}${unset?' · <span style="color:var(--orange);font-weight:600">Estimate</span>':''}</div>
-   <div class="hero-top"><div class="big num">${gr==null?'–':`<span data-count="1" data-key="c-${c.id}" data-val="${f1(gr)}" data-dec="1">${f1(gr)}</span>`}<small>%</small></div>${c.status?`<span class="badge g-S">${c.status}</span>`:L?letterBadge('h'+c.id,L):''}</div>
+   <div class="hero-top"><div class="big num">${gr==null?'–':`<span data-count="1" data-key="c-${c.id}" data-val="${f1(gr)}" data-dec="1">${f1(gr)}</span>`}<small>%</small></div>${c.status?`<span class="badge g-S">${c.status}</span>`:(FL||L)?letterBadge('h'+c.id,FL||L):''}</div>
    <div class="bar"><i style="width:${gr==null?0:Math.min(100,gr)}%;background:var(--c-${c.color})"></i></div>
-   <div class="meta">${c.status?esc(STATUSES[c.status])+' · not counted in GPA':(L?`${L.gp.toFixed(1)} grade points · ${+c.credits} credit${+c.credits===1?'':'s'}`:'Add a score to see your grade')}</div>
+   <div class="meta">${c.status?esc(STATUSES[c.status])+' · not counted in GPA':((FL||L)?`${(FL||L).gp.toFixed(1)} grade points${FL?' (final grade)':''} · ${+c.credits} credit${+c.credits===1?'':'s'}`:lk?'No assignments':'Add a score to see your grade')}</div>
    ${cmp}
    ${cw.map(w=>`<div class="hero-warn ${w.sev}">${w.kind==='drop'?'↓':'⚠︎'} ${esc(w.short)}${w.kind==='drop'?` <button class="ack" data-act="ackDrop" data-id="${c.id}" style="margin-left:auto">Got it</button>`:w.kind==='setup'||w.kind==='weights'?` <button class="ack" data-act="editClass" data-id="${c.id}" style="margin-left:auto">Check</button>`:''}</div>`).join('')}
-   <div>${wiSwitch()}</div></section>
-  ${calcView(c)}
+   ${lk?'':`<div>${wiSwitch()}</div>`}</section>
+  ${lk?'':calcView(c)}
   ${cats}
-  ${c.categories.some(k=>k.items.length)?`<div><button class="btn ghost" data-act="dates" data-cls="${c.id}">Edit assignment dates</button></div>`:''}`;
+  ${!lk&&c.categories.some(k=>k.items.length)?`<div><button class="btn ghost" data-act="dates" data-cls="${c.id}">Edit assignment dates</button></div>`:''}`;
 }
 
 function calcView(c){
@@ -1189,7 +1224,7 @@ function delta(now,before,dec,unit){
 }
 function trunc(n,max){return n.length>max?n.slice(0,max-1)+'…':n;}
 function chartModel(){
-  const s=sem(), T=todayStr(), tN=dnum(T);
+  const s=nowSem(), T=todayStr(), tN=dnum(T);
   const series=s.classes.filter(c=>!c.status).map(c=>({c,pts:histOf(c),col:COLOR_HEX[c.color]||'#007aff'})).filter(x=>x.pts.length);
   let start=ui.range==='1m'?tN-30:ui.range==='3m'?tN-91:Math.min(...series.map(x=>dnum(x.pts[0].d)),tN);
   if(tN-start<7) start=tN-7;
@@ -1252,7 +1287,7 @@ function sparkSvg(x,start){
   return `<svg class="spark" viewBox="0 0 84 28" aria-hidden="true"><polyline points="${pts.map(p=>xy(p).join(',')).join(' ')}" fill="none" stroke="${x.col}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/><circle cx="${last[0]}" cy="${last[1]}" r="3" fill="${x.col}"/></svg>`;
 }
 function dashView(){
-  const s=sem(), T=todayStr(), tN=dnum(T), wk=nstr(tN-7), mo=nstr(tN-30);
+  const s=nowSem(), T=todayStr(), tN=dnum(T), wk=nstr(tN-7), mo=nstr(tN-30);
   const live=s.classes.filter(c=>!c.status);
   const gNow=gpaAt(s.classes,T), gMo=gpaAt(s.classes,mo), aNow=avgAt(s.classes,T), aWk=avgAt(s.classes,wk);
   const items=s.classes.flatMap(gradedItems), recentN=items.filter(x=>x.i.date&&x.i.date>wk&&x.i.date<=T).length;
@@ -1266,6 +1301,7 @@ function dashView(){
     const w=classGrade(x.c,false,null,asOf(x.i.date)), wo=classGrade(x.c,false,null,i=>i!==x.i&&(!i.date||i.date<=x.i.date)), eff=w==null||wo==null?null:w-wo;
     return `<button class="row tap" data-act="open" data-id="${x.c.id}"><span class="main"><div class="t">${esc(x.i.name)}</div><div class="s num">${esc(x.c.name)} · ${shortDate(x.i.date)} · ${+x.i.score} / ${+x.i.max}</div></span><span class="chg num ${eff==null||Math.abs(eff)<.05?'':eff>0?'up':'down'}">${eff==null?'':(eff>=0?'+':'−')+Math.abs(eff).toFixed(1)+'%'}</span></button>`;}).join('');
   return `<header class="lt"><div><div class="eyebrow">${dateTitle} · ${esc(s.name)}</div><h1>Hi ${esc(firstName()||'there')}</h1></div></header>
+  ${semOver(s)?endedBanner(s,true):''}
   ${ui.pay&&ui.pay.state==='trial'?`<section class="glass list">${trialRow()}</section>`:''}
   <section class="tiles"><div class="tile glass"><small>Semester GPA</small><b class="num" ${gNow!=null?`data-count="1" data-key="dgpa" data-val="${gNow.toFixed(2)}" data-dec="2"`:''}>${gNow!=null?gNow.toFixed(2):'–'}</b>${delta(gNow,gMo,2,'')}${gMo!=null&&gNow!=null?` since ${shortDate(mo)}</span>`:''}</div>
    <div class="tile glass"><small>Average</small><b class="num">${aNow!=null?`<span data-count="1" data-key="davg" data-val="${f1(aNow)}" data-dec="1">${f1(aNow)}</span>%`:'–'}</b>${delta(aNow,aWk,1,'')}${aWk!=null&&aNow!=null?` since ${shortDate(wk)}</span>`:''}</div>
@@ -1276,7 +1312,7 @@ function dashView(){
    ${m.series.length?`<div class="legend">${m.series.map(x=>`<button class="lg ${ui.focus&&ui.focus!==x.c.id?'dim':''}" data-act="focus" data-id="${x.c.id}" aria-pressed="${ui.focus===x.c.id}"><i style="background:${x.col}"></i>${esc(x.c.name)}</button>`).join('')}</div>
    <div class="chart-wrap">${chartSvg(m,W)}<div class="tip" hidden></div></div>`:''}
    <p class="note">${!m.series.length?'Add grades to see your history here.':!anyDated?'Your chart fills in as you add grades with a date. Assignments without a date count as before your first dated grade.':`Each line is a class's grade after each graded day. Gray lines mark letter cutoffs. Tap a class to show only that one${ui.focus?', or tap it again to show all':''}.`}</p>
-   ${undatedN?`<div class="dates-cta"><span class="meta">${undatedN} assignment${undatedN===1?' has':'s have'} no date yet.</span><button class="btn" data-act="dates">Add dates</button></div>`:items.length?`<div><button class="btn ghost" data-act="dates">Edit assignment dates</button></div>`:''}</section>
+   ${semOver(s)?'':undatedN?`<div class="dates-cta"><span class="meta">${undatedN} assignment${undatedN===1?' has':'s have'} no date yet.</span><button class="btn" data-act="dates">Add dates</button></div>`:items.length?`<div><button class="btn ghost" data-act="dates">Edit assignment dates</button></div>`:''}</section>
   ${rows?`<section><div class="sec-h"><span>Classes</span><span>Since ${shortDate(wk)}</span></div><div class="glass list">${rows}</div></section>`:''}
   <section><div class="sec-h"><span>Recently graded</span></div><div class="glass list">${recent||`<div class="empty"><div>Assignments you add with a date show up here.</div></div>`}</div></section>`;
 }
@@ -1380,14 +1416,16 @@ let sheetDel=null, rangeApi=null, previewApi=null;
 
 function classSheet(c,guide){
   const isNew=!c; let warnedWeights=false;
+  // In a past semester, assignments are locked: the sheet only edits name, credits, color, status and final grade.
+  const past=isNew?semOver(sem()):classLocked(c);
   c=c||{id:uid(),name:'',credits:1,color:COLORS[sem().classes.length%COLORS.length],mode:'weighted',status:'',finalCat:null,finalPoints:100,
-    categories:defaultCats()};
+    categories:past?[]:defaultCats()};
   let cats=c.categories.map(k=>({...k})); let color=c.color;
   const catRows=()=>cats.map((k,i)=>`<div class="fr" data-ci="${i}"><input aria-label="Category name" data-cf="name" value="${esc(k.name)}" placeholder="Category"><input class="w num" inputmode="decimal" aria-label="Weight percent" data-cf="weight" value="${k.weight}" ${segVal('mode')==='points'?'hidden':''}><span class="meta" ${segVal('mode')==='points'?'hidden':''}>%</span>${segVal('mode')==='points'?`<input class="d num" inputmode="decimal" aria-label="Fewest points" data-cf="minPts" value="${k.minPts??''}" placeholder="min"><span class="meta">–</span><input class="d num" inputmode="decimal" aria-label="Most points" data-cf="maxPts" value="${k.maxPts??''}" placeholder="max">`:''}<button type="button" class="x" data-act="rmCat" data-i="${i}" aria-label="Remove category">⊖</button></div>`).join('');
-  const sample=isNew||c.catsChecked===false;
+  const sample=!past&&(isNew||c.catsChecked===false);
   const saveLabel=guide?(guide.step<guide.total?'Next':'Done'):isNew?'Add':'Save';
   openSheet(guide?`Class ${guide.step} of ${guide.total}`:isNew?'New class':'Edit class',`
-   ${guide?`<div class="guide"><b class="gt">Set up ${esc(c.name)} from its syllabus</b>
+   ${past?`<p class="hint" style="margin:0">${esc((isNew?sem():semOf(c)).name)} is over, so assignments are locked. Enter the final grade from your report card; it's what counts toward your GPA.</p>`:guide?`<div class="guide"><b class="gt">Set up ${esc(c.name)} from its syllabus</b>
      <ol><li>Open the syllabus and find how your grade is calculated.</li>
      <li>If it lists percents, like "Tests 40%, Homework 20%," keep <b>Weighted %</b> and make one category for each. They should add up to 100%.</li>
      <li>If your grade is points earned out of points possible, pick <b>Total points</b>.</li></ol>
@@ -1396,12 +1434,20 @@ function classSheet(c,guide){
    <div class="fl"><div class="fr"><label for="c-n">Name</label><input id="c-n" value="${esc(c.name)}" placeholder="Chemistry"></div>
     <div class="fr"><label for="c-cr">Credits</label>${helpBtn('credits')}<input id="c-cr" class="num" inputmode="decimal" value="${c.credits}"></div>
     <div class="fr"><label>Color</label><div class="colors" id="c-col">${COLORS.map(k=>`<button type="button" data-col="${k}" aria-label="${k}" class="${k===color?'on':''}" style="background:var(--c-${k})"></button>`).join('')}</div></div>
-    <div class="fr"><label for="c-st">Status</label>${helpBtn('status')}<select id="c-st">${Object.entries(STATUSES).map(([k,v])=>`<option value="${k}" ${k===(c.status||'')?'selected':''}>${esc(v)}</option>`).join('')}</select></div></div>
-   <div class="fl"><div class="fr">${segHtml('mode',[['weighted','Weighted %'],['points','Total points']],c.mode)}${helpBtn('mode')}</div></div>
+    <div class="fr"><label for="c-st">Status</label>${helpBtn('status')}<select id="c-st">${Object.entries(STATUSES).map(([k,v])=>`<option value="${k}" ${k===(c.status||'')?'selected':''}>${esc(v)}</option>`).join('')}</select></div>
+    ${past?`<div class="fr"><label for="c-fl">Final grade</label><select id="c-fl"><option value="">Not set</option>${sortedScale().map(r=>`<option value="${esc(r.l)}" ${c.finalLetter===r.l?'selected':''}>${esc(r.l)}</option>`).join('')}</select></div>`:''}</div>
+   ${past?'':`<div class="fl"><div class="fr">${segHtml('mode',[['weighted','Weighted %'],['points','Total points']],c.mode)}${helpBtn('mode')}</div></div>
    <div><div class="sec-h"><span style="display:flex;align-items:center;gap:6px">Categories ${helpBtn('cats')}</span><span id="c-tot"></span></div>
     <div class="fl cats" id="c-cats"></div>
-    <p class="hint" style="margin-top:8px">Weighted classes: weight is the category's % of your grade. Total points classes: points each is the usual range, like 1–5 for homework.</p></div>
+    <p class="hint" style="margin-top:8px">Weighted classes: weight is the category's % of your grade. Total points classes: points each is the usual range, like 1–5 for homework.</p></div>`}
    ${isNew?'':delBtn('Delete class')}`,()=>{
+    if(past){
+      c.name=val('c-n')||'Untitled class'; c.credits=isNum(val('c-cr'))?+val('c-cr'):1; c.color=color; c.status=val('c-st');
+      const fl=val('c-fl'); if(fl&&S.scale.some(r=>r.l===fl)) c.finalLetter=fl; else delete c.finalLetter;
+      c.example=false; c.catsChecked=true;
+      if(isNew){sem().classes.push(c); ui.route={view:'class',id:c.id};}
+      return;
+    }
     readCats();
     if(!cats.length) return 'Add at least one category.';
     if((segVal('mode')||'weighted')==='weighted'){
@@ -1415,10 +1461,10 @@ function classSheet(c,guide){
     if(isNew){sem().classes.push(c); ui.route={view:'class',id:c.id};}
   },saveLabel);
   if(guide){ const cb=root.querySelector('.sh-h [data-act="close"]'); if(cb) cb.textContent='Later'; }
-  function readCats(){root.querySelectorAll('[data-ci]').forEach(row=>{const k=cats[+row.dataset.ci];row.querySelectorAll('[data-cf]').forEach(inp=>k[inp.dataset.cf]=inp.value);});}
+  function readCats(){if(past)return;root.querySelectorAll('[data-ci]').forEach(row=>{const k=cats[+row.dataset.ci];row.querySelectorAll('[data-cf]').forEach(inp=>k[inp.dataset.cf]=inp.value);});}
   function drawCats(){const pts=segVal('mode')==='points';document.getElementById('c-cats').innerHTML=(cats.length?`<div class="fr" style="font-size:12px;font-weight:600;color:var(--fg2);text-transform:uppercase;letter-spacing:.05em;min-height:0;padding-block:8px"><span style="flex:1">Category</span>${pts?'<span style="width:110px;text-align:right">Points each</span>':'<span style="width:84px;text-align:right">Weight</span>'}<span style="width:26px"></span></div>`:'')+(catRows()||'<div class="fr meta">No categories yet. Add one for each part of your grade on the syllabus.</div>')+'<button type="button" class="row tap addrow" data-act="addCat" style="width:100%;padding:13px 14px;text-align:left;font-weight:600">+ Add category</button>';tot();}
   function tot(){const el=document.getElementById('c-tot');if(segVal('mode')==='points'){el.textContent='';return;}readCats();const t=cats.reduce((a,k)=>a+(+k.weight||0),0);el.textContent='Total '+t+'%';el.style.color=t===100?'var(--green)':'var(--orange)';}
-  drawCats();
+  if(!past) drawCats();
   classSheetApi={readCats,drawCats,tot,addCat(){readCats();cats.push({id:uid(),name:'',weight:0,items:[]});drawCats();},rmCat(i){readCats();cats.splice(i,1);drawCats();},setColor(k){color=k;}};
   sheetDel=()=>{const s=S.semesters.find(s=>s.classes.includes(c));if(s)s.classes=s.classes.filter(x=>x!==c);ui.route={view:'home'};};
 }
@@ -1435,13 +1481,23 @@ function blankCopy(c){
   const ids={}, categories=c.categories.map(k=>{const id=uid(); ids[k.id]=id; return {id,name:k.name,weight:k.weight,minPts:k.minPts??'',maxPts:k.maxPts??'',items:[]};});
   return {id:uid(),name:c.name,credits:c.credits,color:c.color,mode:c.mode,status:'',example:false,catsChecked:true,finalCat:c.finalCat&&ids[c.finalCat]||null,finalPoints:c.finalPoints,categories};
 }
+// Move semesters up or down; the order is the order of the semester buttons on the Grades tab.
+function reorderSheet(focusIdx){
+  const n=S.semesters.length;
+  const rows=S.semesters.map((x,i)=>`<div class="fr"><span style="flex:1;font-weight:600">${semOver(x)?'🔒 ':''}${esc(x.name)}</span>
+    <button type="button" class="ack" data-act="semMove" data-i="${i}" data-d="-1" ${i===0?'disabled style="opacity:.35"':''} aria-label="Move ${esc(x.name)} up">↑</button>
+    <button type="button" class="ack" data-act="semMove" data-i="${i}" data-d="1" ${i===n-1?'disabled style="opacity:.35"':''} aria-label="Move ${esc(x.name)} down">↓</button></div>`).join('');
+  openSheet('Reorder semesters',`<p class="hint" style="margin:0">Move a semester up to put it further left on the Grades tab.</p><div class="fl">${rows}</div>`,()=>{},'Done');
+  const cb=root.querySelector('.sh-h [data-act="close"]'); if(cb) cb.style.visibility='hidden'; // each move saves right away, so there's nothing to cancel
+  if(focusIdx!=null){ const b=root.querySelector(`[data-act="semMove"][data-i="${focusIdx}"]:not([disabled])`); if(b) b.focus({preventScroll:true}); }
+}
 function semSheet(s){
   const isNew=!s, from=sem(), copyable=isNew?from.classes.filter(c=>!c.example):[];
   const sug=isNew?nextTermName(from.name):'', taken=sug&&S.semesters.some(x=>x.name.toLowerCase()===sug.toLowerCase());
   openSheet(isNew?'New semester':'Semester',`<div class="fl"><div class="fr"><label for="s-n">Name</label><input id="s-n" value="${esc(s?s.name:(taken?'':sug))}" placeholder="Spring 2027"></div>
     <div class="fr"><label for="s-a">First day</label><input id="s-a" type="date" value="${esc(s&&s.start||'')}"></div>
     <div class="fr"><label for="s-b">Last day</label><input id="s-b" type="date" value="${esc(s&&s.end||'')}"></div></div>
-    <p class="hint">The dashboard uses these dates to count the weeks left.</p>
+    <p class="hint">The dashboard uses these dates to count the weeks left. Once the last day has passed, the semester's grades are locked. To unlock them, move the last day later.</p>
     ${copyable.length?`<div class="fl"><div class="fr"><label for="s-copy">Copy classes from ${esc(from.name)}</label><span style="flex:1"></span><button type="button" class="sw on" id="s-copy" data-act="toggleSw" aria-pressed="true" aria-label="Copy classes from ${esc(from.name)}"></button></div></div>
     <p class="hint">Copies ${copyable.length} class${copyable.length===1?'':'es'} with the same credits, categories and weights, but no scores: ${esc(copyable.map(c=>c.name).join(', '))}. You can edit or delete any of them after.</p>`:''}
     ${!isNew&&S.semesters.length>1?delBtn('Delete semester'):''}`,()=>{
@@ -1465,6 +1521,11 @@ document.addEventListener('click',e=>{
   const a=t.dataset.act;
   if(!(a==='scrim'&&e.target!==t)) haptic(a==='sheetSave'||a==='sheetDel'||a==='impReplace');
   if(t.hasAttribute('data-confirm')&&!t.classList.contains('armed')){t.classList.add('armed');t.dataset.label=t.textContent;t.textContent='Tap again to confirm';setTimeout(()=>{if(t.isConnected){t.classList.remove('armed');t.textContent=t.dataset.label;}},4000);return;}
+  if(a==='addItem'||a==='editItem'||a==='importItems'||(a==='dates'&&t.dataset.cls)){
+    const c=findClass(a==='importItems'?t.dataset.id:a==='dates'?t.dataset.cls:ui.route.id);
+    if(c&&classLocked(c)){ lockedToast(c); return; }
+  }
+  if(a==='dates'&&!t.dataset.cls&&S&&semOver(nowSem())){ toast(`${nowSem().name} is over, so its grades are locked.`); return; }
   switch(a){
     case 'scrim': if(e.target===t) closeSheet(); return;
     case 'close': closeSheet(); return;
@@ -1520,7 +1581,9 @@ document.addEventListener('click',e=>{
     case 'wi': ui.wi=!ui.wi; break;
     case 'sem': S.curSem=t.dataset.id; save(); break;
     case 'addSem': semSheet(null); return;
-    case 'editSem': semSheet(sem()); return;
+    case 'editSem': semSheet(S.semesters.find(x=>x.id===t.dataset.id)||sem()); return;
+    case 'reorderSem': reorderSheet(); return;
+    case 'semMove': {const i=+t.dataset.i, j=i+(+t.dataset.d), A=S.semesters; if(j<0||j>=A.length) return; [A[i],A[j]]=[A[j],A[i]]; save(); render(); reorderSheet(j); return;}
     case 'addClass': classSheet(null); return;
     case 'editClass': classSheet(findClass(t.dataset.id)); return;
     case 'addItem': {const c=findClass(ui.route.id); itemSheet(c,t.dataset.cat,null); return;}
@@ -1646,7 +1709,7 @@ function decidedOf(c,p){
 }
 function progressCard(s){
   const p=semProgress(s);
-  if(!p) return `<section class="glass card"><div class="ch-head"><h2>Semester progress</h2></div><p class="note">Add the first and last day of ${esc(s.name)} to see how many weeks are left and how much of each grade is already decided.</p><div><button class="btn ghost" data-act="editSem">Set semester dates</button></div></section>`;
+  if(!p) return `<section class="glass card"><div class="ch-head"><h2>Semester progress</h2></div><p class="note">Add the first and last day of ${esc(s.name)} to see how many weeks are left and how much of each grade is already decided.</p><div><button class="btn ghost" data-act="editSem" data-id="${s.id}">Set semester dates</button></div></section>`;
   const rows=s.classes.filter(c=>!c.status).map(c=>{
     const g=classGrade(c,false); if(g==null) return '';
     const D=decidedOf(c,p), lo=g*D, hi=g*D+100*(1-D);
@@ -1654,7 +1717,7 @@ function progressCard(s){
   }).join('');
   const head=p.ended?'Finished':!p.started?`Starts ${shortDate(s.start)}`:`${p.weeksLeft} week${p.weeksLeft===1?'':'s'} left`;
   const sub=p.started&&!p.ended?`Week ${Math.min(p.week,p.totalW)} of ${p.totalW} · ends ${shortDate(s.end)}`:`${shortDate(s.start)} – ${shortDate(s.end)}`;
-  return `<section class="glass card prog"><div class="ch-head"><h2>Semester progress</h2><button class="ack" data-act="editSem">Edit dates</button></div>
+  return `<section class="glass card prog"><div class="ch-head"><h2>Semester progress</h2><button class="ack" data-act="editSem" data-id="${s.id}">Edit dates</button></div>
    <div class="top"><b class="num">${head}</b><span class="meta num">${sub}</span></div>
    <div class="bar" role="img" aria-label="${Math.round(p.elapsed*100)}% of the semester has passed"><i style="width:${(p.elapsed*100).toFixed(1)}%;background:var(--accent)"></i></div>
    ${rows?`<div class="fl">${rows}</div>`:''}
@@ -1694,7 +1757,7 @@ function drawReport(s){
   const list=s.classes.filter(c=>!c.example||S.examples), rowH=Math.max(52,Math.min(84,(1300-410)/Math.max(1,list.length)));
   let y=410;
   list.forEach(c=>{
-    const cy=y+rowH/2, gr=classGrade(c,false), L=gr==null?null:letterFor(gr);
+    const cy=y+rowH/2, gr=classGrade(c,false), L=finalOf(c)||(gr==null?null:letterFor(gr));
     x.fillStyle=COLOR_HEX[c.color]||'#007aff'; x.beginPath(); x.arc(M+10,cy,9,0,Math.PI*2); x.fill();
     x.fillStyle=ink; font(500,30); x.textBaseline='middle'; x.fillText(fit(c.name,cCred-M-200),M+34,cy);
     x.textAlign='right'; font(400,28); x.fillStyle=ink2; x.fillText(String(+c.credits||0),cCred,cy);
@@ -1761,7 +1824,7 @@ function reportSheet(){
 /* ---------- assignment dates ---------- */
 let datesApi=null;
 function datesSheet(onlyClass){
-  const classes=sem().classes.filter(c=>!onlyClass||c.id===onlyClass);
+  const classes=(onlyClass?semOf(findClass(onlyClass))||sem():nowSem()).classes.filter(c=>!onlyClass||c.id===onlyClass);
   const all=classes.flatMap(c=>c.categories.flatMap(k=>k.items.filter(i=>!i.whatIf).map(i=>({c,k,i}))));
   const pending={}; let mode=all.some(x=>!x.i.date)?'missing':'all', shown=[];
   const val2=i=>pending[i.id]!==undefined?pending[i.id]:(i.date||'');

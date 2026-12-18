@@ -18,10 +18,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-        with:
-          sparse-checkout: supabase-config.js
-          sparse-checkout-cone-mode: false
+      # Download just supabase-config.js, and try again if the runner's network drops for a moment.
+      # (actions/checkout has no retry, and one short drop made the whole job fail.)
+      - name: Get the Supabase settings
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if gh api -H "Accept: application/vnd.github.raw" \
+                "repos/$GITHUB_REPOSITORY/contents/supabase-config.js?ref=$GITHUB_SHA" > supabase-config.js; then
+              exit 0
+            fi
+            echo "Attempt $attempt to download supabase-config.js failed."
+            sleep $((attempt * 10))
+          done
+          exit 1
 
       - name: Query the database
         run: |

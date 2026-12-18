@@ -334,6 +334,53 @@ mark{background:rgba(255,204,0,.38);color:inherit;border-radius:3px;padding:0 1p
 @keyframes fade{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (max-width:420px){.big{font-size:46px}.ring{width:100px;height:100px}.sum{gap:14px;padding:16px}}
+/* Computer layout. From 1000px: a sidebar instead of the tab bar, and pop-ups in the middle of the screen.
+   From 1200px: two columns (the views pick their column order with WIDE in the script). Phones keep the layout above. */
+.side-brand{display:none}
+@media (min-width:1000px){
+  :root{--side:236px}
+  body.has-nav{padding:0 40px 56px calc(var(--side) + 40px)}
+  body.has-nav .app{max-width:720px}
+  .tabs{left:0;top:0;bottom:0;transform:none;width:var(--side);flex-direction:column;align-items:stretch;gap:2px;padding:22px 14px;border-radius:0;border-width:0 1px 0 0;border-color:var(--sep);box-shadow:none;background:rgba(247,247,250,.92)}
+  .side-brand{display:flex;align-items:center;gap:10px;padding:2px 10px 24px;font-family:var(--font-d);font-size:19px;font-weight:700;letter-spacing:-.01em}
+  .side-brand img{border-radius:8px;flex:none}
+  .tab{flex-direction:row;gap:12px;padding:10px 12px;border-radius:12px;font-size:15px;font-weight:600;color:var(--fg)}
+  .tab svg{width:20px;height:20px;color:var(--fg2)}
+  .tab.on{background:rgba(0,122,255,.1);color:var(--accent)}
+  .tab.on svg{color:var(--accent)}
+  .tab .tab-dot{top:50%;right:10px;transform:translateY(-50%)}
+  .col-main,.col-side{display:flex;flex-direction:column;gap:22px;min-width:0}
+  .lt{padding-top:34px}
+  h1{font-size:38px}
+  .tiles{gap:16px}
+  .tile{padding:18px 20px}
+  .tile b{font-size:32px}
+  .fcards{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+  body.has-nav .app[data-view="settings"]{max-width:760px}
+  .scrim{align-items:center;padding:32px}
+  .sheet{max-width:560px;max-height:min(86vh,880px);border-radius:24px;background:#fff;padding:14px 24px 24px;box-shadow:0 24px 60px rgba(0,0,0,.18);animation:pop .2s cubic-bezier(.2,.9,.3,1)}
+  .sheet .grab{display:none}
+  body.has-nav .toast{left:calc(50% + var(--side)/2)}
+}
+@media (min-width:1200px){
+  body.has-nav .app{max-width:1160px}
+  body.has-nav .app[data-view="settings"]{max-width:760px}
+  body.has-nav .app[data-view="friends"]{max-width:980px}
+  .cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,.62fr);gap:22px;align-items:start}
+  /* Assignments read as one-line table rows: name, score and date, percent. */
+  .cls-cols .col-main .row{min-height:44px;padding-top:10px;padding-bottom:10px}
+  .cls-cols .col-main .row .main{display:flex;align-items:baseline;gap:16px}
+  .cls-cols .col-main .row .t{flex:1;min-width:0}
+  .cls-cols .col-main .row .s{flex:none;width:200px;margin-top:0}
+  .cls-cols .col-main .row .r{min-width:64px;justify-content:flex-end}
+}
+/* Until the side column has room, drop the small trend lines there. The big chart shows the same thing. */
+@media (min-width:1200px) and (max-width:1359px){.col-side .spark{display:none}}
+@media (min-width:1000px) and (hover:hover){
+  .row.tap:hover,.tab:not(.on):hover{background:rgba(118,118,128,.08)}
+  .chip:not(.on):hover,.navbtn:hover{filter:brightness(.96)}
+}
+@keyframes pop{from{opacity:0;transform:translateY(10px) scale(.98)}}
 </style>
 
 <div class="wall"></div>
@@ -448,6 +495,11 @@ const CFG=(()=>{const c=window.GB_SUPABASE; return c&&/^https:\/\//.test(c.url||
 const SB_LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm';
 let sb=null, curUid=null;
 const isGate=v=>v==='loading'||v==='auth'||v==='setup'||v==='paywall'||v==='welcome';
+// Windows 1000px and wider get a sidebar (CSS only). From 1200px the main pages also split into two columns.
+const WIDE=matchMedia('(min-width:1200px)');
+const onWide=()=>{ if(S&&!isGate(ui.route.view)&&!document.querySelector('.scrim')&&!document.getElementById('tour')) render(); };
+if(WIDE.addEventListener) WIDE.addEventListener('change',onWide); else if(WIDE.addListener) WIDE.addListener(onWide);
+const cols=(main,side,cls)=>`<div class="cols${cls?' '+cls:''}"><div class="col-main">${main}</div><aside class="col-side">${side}</aside></div>`;
 
 /* ---------- one-time purchase (Stripe Payment Link) ---------- */
 const PRICE='$5';
@@ -915,7 +967,7 @@ const wiFilter=ws=>ui.wi?ws.filter(w=>w.kind==='setup'||w.kind==='weights'):ws;
 function renderTabs(){
   const el=document.getElementById('tabs'); if(!el||el.hidden) return;
   const tv=ui.route.view==='class'?ui.from:ui.route.view, n=incomingCount();
-  el.innerHTML=`<button class="tab ${tv==='dash'?'on':''}" data-act="dash">${ICON_D}Dashboard</button><button class="tab ${tv==='home'?'on':''}" data-act="home">${ICON_G}Grades</button><button class="tab ${tv==='friends'?'on':''}" data-act="friends" style="position:relative">${ICON_F}Friends${n?`<span class="tab-dot" aria-label="${n} friend request${n===1?'':'s'}">${n}</span>`:''}</button><button class="tab ${tv==='settings'?'on':''}" data-act="settings">${ICON_S}Settings</button>`;
+  el.innerHTML=`<div class="side-brand" aria-hidden="true"><img src="/icon.svg" alt="" width="28" height="28"><span>Grade Book</span></div><button class="tab ${tv==='dash'?'on':''}" data-act="dash">${ICON_D}Dashboard</button><button class="tab ${tv==='home'?'on':''}" data-act="home">${ICON_G}Grades</button><button class="tab ${tv==='friends'?'on':''}" data-act="friends" style="position:relative">${ICON_F}Friends${n?`<span class="tab-dot" aria-label="${n} friend request${n===1?'':'s'}">${n}</span>`:''}</button><button class="tab ${tv==='settings'?'on':''}" data-act="settings">${ICON_S}Settings</button>`;
 }
 
 /* ---------- first-time tour ---------- */
@@ -1009,17 +1061,17 @@ function homeView(){
     const right=FL&&!c.status?`<span class="meta">Final</span>${letterBadge(c.id,FL)}`:over&&!c.status&&gr==null?`<span class="meta">No final grade</span>`:c.status?`<span class="badge g-S">${c.status}</span>`:gr==null?`<span class="meta">No grades</span>`:`${changed?`<span class="num meta" style="color:var(--fg3)">${real==null?'–':f1(real)+'%'} →</span>`:''}<span class="num meta" ${changed?'style="color:var(--fg);font-weight:600"':''}>${f1(gr)}%</span>${letterBadge(c.id,L)}`;
     return `<button class="row tap" data-act="open" data-id="${c.id}"><span class="dot" style="background:var(--c-${c.color})"></span><span class="main"><div class="t">${esc(c.name)}</div><div class="s">${+c.credits} credit${+c.credits===1?'':'s'} · ${c.mode==='points'?'Total points':'Weighted'}${c.status?' · not in GPA':''}${needsCheck(c)?' · <span style="color:var(--orange);font-weight:600">Check setup</span>':''}</div></span><span class="r">${right}<span class="chev">›</span></span></button>`;
   }).join('');
-  return `<header class="lt"><div class="lt-row"><div><div class="eyebrow">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div><h1>Grades</h1></div>${wiSwitch()}</div><div class="chips">${chips}</div>
+  const top=`<header class="lt"><div class="lt-row"><div><div class="eyebrow">${new Date().toLocaleDateString('en-US',{weekday:'long',month:'long',day:'numeric'})}</div><h1>Grades</h1></div>${wiSwitch()}</div><div class="chips">${chips}</div>
    <label class="search" for="q">${ICON_Q}<input id="q" type="search" placeholder="Search assignments" value="${esc(ui.q||'')}" autocomplete="off" aria-label="Search assignments in every class and semester"></label></header>
-  ${over?endedBanner(s,true):''}
-  <div id="sr" style="display:contents">${searchResults(ui.q)}</div>
-  <section class="glass sum"><div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="var(--fill)" stroke-width="11"/><circle cx="60" cy="60" r="52" fill="none" stroke="var(--accent)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-frac)}" ${ringAnim}/></svg><div class="v"><b class="num" ${g?`data-count="1" data-key="gpa" data-val="${g.gpa.toFixed(2)}" data-dec="2"`:''}>${g?g.gpa.toFixed(2):'–'}</b><span>GPA</span></div></div>
-   <div class="stats"><div class="stat"><small>${esc(s.name)}</small><b class="num">${g?g.gpa.toFixed(2)+' GPA':'No graded classes'}</b></div><div class="stat"><small>Cumulative</small><b class="num">${cum?cum.gpa.toFixed(2):'–'}</b></div><div class="stat"><small>Credits in GPA</small><b class="num">${g?g.cr:0}</b></div>${ui.wi?(()=>{const rg=gpaOf(s.classes,false);return `<div class="stat"><small>Real GPA</small><b class="num">${rg?rg.gpa.toFixed(2):'–'}${rg&&g&&Math.abs(g.gpa-rg.gpa)>=0.005?` <span style="font-size:13px;color:${g.gpa>rg.gpa?'var(--green)':'var(--red)'}">${g.gpa>rg.gpa?'+':'−'}${Math.abs(g.gpa-rg.gpa).toFixed(2)} with what-if</span>`:''}</b></div>`;})():''}</div></section>
-  <section class="glass list"><button class="row tap" data-act="report"><span class="rc-ic">${ICON_DOC}</span><span class="main"><div class="t">Report card</div><div class="s">Save a one-page summary for parents or a counselor</div></span><span class="chev">›</span></button></section>
-  ${headsUp(warns)}
-  ${S.examples?`<section class="glass banner"><span><b>These are example classes.</b> Explore, then remove them and add your own.</span><button class="btn ghost" data-act="clearEx">Remove examples</button></section>`:''}
-  <section><div class="sec-h"><span>Classes</span>${ui.wi?'<span style="color:var(--accent)">Showing what-if</span>':''}</div>
+  ${over?endedBanner(s,true):''}`;
+  const sr=`<div id="sr" style="display:contents">${searchResults(ui.q)}</div>`;
+  const sumSec=`<section class="glass sum"><div class="ring"><svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="52" fill="none" stroke="var(--fill)" stroke-width="11"/><circle cx="60" cy="60" r="52" fill="none" stroke="var(--accent)" stroke-width="11" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-frac)}" ${ringAnim}/></svg><div class="v"><b class="num" ${g?`data-count="1" data-key="gpa" data-val="${g.gpa.toFixed(2)}" data-dec="2"`:''}>${g?g.gpa.toFixed(2):'–'}</b><span>GPA</span></div></div>
+   <div class="stats"><div class="stat"><small>${esc(s.name)}</small><b class="num">${g?g.gpa.toFixed(2)+' GPA':'No graded classes'}</b></div><div class="stat"><small>Cumulative</small><b class="num">${cum?cum.gpa.toFixed(2):'–'}</b></div><div class="stat"><small>Credits in GPA</small><b class="num">${g?g.cr:0}</b></div>${ui.wi?(()=>{const rg=gpaOf(s.classes,false);return `<div class="stat"><small>Real GPA</small><b class="num">${rg?rg.gpa.toFixed(2):'–'}${rg&&g&&Math.abs(g.gpa-rg.gpa)>=0.005?` <span style="font-size:13px;color:${g.gpa>rg.gpa?'var(--green)':'var(--red)'}">${g.gpa>rg.gpa?'+':'−'}${Math.abs(g.gpa-rg.gpa).toFixed(2)} with what-if</span>`:''}</b></div>`;})():''}</div></section>`;
+  const reportSec=`<section class="glass list"><button class="row tap" data-act="report"><span class="rc-ic">${ICON_DOC}</span><span class="main"><div class="t">Report card</div><div class="s">Save a one-page summary for parents or a counselor</div></span><span class="chev">›</span></button></section>`;
+  const exSec=S.examples?`<section class="glass banner"><span><b>These are example classes.</b> Explore, then remove them and add your own.</span><button class="btn ghost" data-act="clearEx">Remove examples</button></section>`:'';
+  const classSec=`<section><div class="sec-h"><span>Classes</span>${ui.wi?'<span style="color:var(--accent)">Showing what-if</span>':''}</div>
    <div class="glass list">${rows||`<div class="empty"><div>No classes in ${esc(s.name)} yet.</div></div>`}<button class="row tap addrow" data-act="addClass">+ Add class</button></div></section>`;
+  return top+(WIDE.matches?cols(sr+exSec+classSec,sumSec+reportSec+headsUp(warns)):sr+sumSec+reportSec+headsUp(warns)+exSec+classSec);
 }
 
 function classView(c){
@@ -1044,22 +1096,21 @@ function classView(c){
   const cmp=WI&&!c.status?(()=>{ const La=act==null?null:letterFor(act), d=act!=null&&gr!=null?gr-act:null;
     return `<div class="cmp"><div class="side"><small>Real grade</small><b class="num">${act==null?'–':f1(act)+'%'}</b>${La?`<span class="badge ${gcls(La.l)}">${La.l}</span>`:''}</div><span class="arr" aria-hidden="true">→</span><div class="side wi"><small>With what-if</small><b class="num">${gr==null?'–':f1(gr)+'%'}</b>${L?`<span class="badge ${gcls(L.l)}">${L.l}</span>`:''}</div></div>
      <div class="cmp-d ${d==null||Math.abs(d)<0.05?'':d>0?'up':'down'}">${!hasWi?'Add an assignment and turn on What-if score to try a grade.':d==null?'':Math.abs(d)<0.05?'No change from your real grade.':`${d>0?'+':'−'}${f1(Math.abs(d))}%${La&&L&&La.l!==L.l?` · ${La.l} → ${L.l}`:''}`}</div>`; })():'';
-  return `<div class="nav"><button class="navbtn glass" data-act="${ui.from==='dash'?'dash':'home'}">‹ ${ui.from==='dash'?'Dashboard':'Grades'}</button><div class="nav-r">${lk?'':`<button class="navbtn glass" data-act="importItems" data-id="${c.id}">Import</button>`}<button class="navbtn glass" data-act="editClass" data-id="${c.id}">Edit</button></div></div>
-  ${lk?endedBanner(semOf(c),false):''}
-  ${lk&&!c.status?`<section class="glass final-card"><div class="fc-top"><small>Final grade</small>${FL?`<span class="badge ${gcls(FL.l)}">${esc(FL.l)}</span>`:'<b>Not set</b>'}</div>
+  const top=`<div class="nav"><button class="navbtn glass" data-act="${ui.from==='dash'?'dash':'home'}">‹ ${ui.from==='dash'?'Dashboard':'Grades'}</button><div class="nav-r">${lk?'':`<button class="navbtn glass" data-act="importItems" data-id="${c.id}">Import</button>`}<button class="navbtn glass" data-act="editClass" data-id="${c.id}">Edit</button></div></div>
+  ${lk?endedBanner(semOf(c),false):''}`;
+  const finalCard=lk&&!c.status?`<section class="glass final-card"><div class="fc-top"><small>Final grade</small>${FL?`<span class="badge ${gcls(FL.l)}">${esc(FL.l)}</span>`:'<b>Not set</b>'}</div>
    <p>${FL?'This is the grade that counts toward your GPA.':'Enter the final grade from your report card so your GPA is right.'}${act!=null?` From assignments, the grade works out to ${f1(act)}% (${letterFor(act).l}).`:''}</p>
-   <button class="btn ${FL?'ghost ':''}block" data-act="editClass" data-id="${c.id}">${FL?'Change final grade':'Set final grade'}</button></section>`:''}
-  ${setupCard}
-  <section class="glass hero"><div class="meta"><span class="dot" style="display:inline-block;background:var(--c-${c.color});margin-right:6px"></span>${esc(c.name)}${unset?' · <span style="color:var(--orange);font-weight:600">Estimate</span>':''}</div>
+   <button class="btn ${FL?'ghost ':''}block" data-act="editClass" data-id="${c.id}">${FL?'Change final grade':'Set final grade'}</button></section>`:'';
+  const heroSec=`<section class="glass hero"><div class="meta"><span class="dot" style="display:inline-block;background:var(--c-${c.color});margin-right:6px"></span>${esc(c.name)}${unset?' · <span style="color:var(--orange);font-weight:600">Estimate</span>':''}</div>
    <div class="hero-top"><div class="big num">${gr==null?'–':`<span data-count="1" data-key="c-${c.id}" data-val="${f1(gr)}" data-dec="1">${f1(gr)}</span>`}<small>%</small></div>${c.status?`<span class="badge g-S">${c.status}</span>`:(FL||L)?letterBadge('h'+c.id,FL||L):''}</div>
    <div class="bar"><i style="width:${gr==null?0:Math.min(100,gr)}%;background:var(--c-${c.color})"></i></div>
    <div class="meta">${c.status?esc(STATUSES[c.status])+' · not counted in GPA':((FL||L)?`${(FL||L).gp.toFixed(1)} grade points${FL?' (final grade)':''} · ${+c.credits} credit${+c.credits===1?'':'s'}`:lk?'No assignments':'Add a score to see your grade')}</div>
    ${cmp}
    ${cw.map(w=>`<div class="hero-warn ${w.sev}">${w.kind==='drop'?'↓':'⚠︎'} ${esc(w.short)}${w.kind==='drop'?` <button class="ack" data-act="ackDrop" data-id="${c.id}" style="margin-left:auto">Got it</button>`:w.kind==='setup'||w.kind==='weights'?` <button class="ack" data-act="editClass" data-id="${c.id}" style="margin-left:auto">Check</button>`:''}</div>`).join('')}
-   ${lk?'':`<div>${wiSwitch()}</div>`}</section>
-  ${lk?'':calcView(c)}
-  ${cats}
-  ${!lk&&c.categories.some(k=>k.items.length)?`<div><button class="btn ghost" data-act="dates" data-cls="${c.id}">Edit assignment dates</button></div>`:''}`;
+   ${lk?'':`<div>${wiSwitch()}</div>`}</section>`;
+  const calcSec=lk?'':calcView(c);
+  const datesBtn=!lk&&c.categories.some(k=>k.items.length)?`<div><button class="btn ghost" data-act="dates" data-cls="${c.id}">Edit assignment dates</button></div>`:'';
+  return WIDE.matches?top+setupCard+cols(cats+datesBtn,finalCard+heroSec+calcSec,'cls-cols'):top+finalCard+setupCard+heroSec+calcSec+cats+datesBtn;
 }
 
 function calcView(c){
@@ -1183,11 +1234,12 @@ const ICON_S='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 function render(){
   const tabsEl=document.getElementById('tabs');
   if(!S&&!isGate(ui.route.view)){ afterLoad(); return; }
-  if(isGate(ui.route.view)){ app.innerHTML=ui.route.view==='auth'?authView():ui.route.view==='setup'?setupView():ui.route.view==='paywall'?paywallView():ui.route.view==='welcome'?welcomeView():loadingView(); tabsEl.hidden=true; ui.lastRoute=ui.route.view; document.body.classList.remove('wi-on'); return; }
-  tabsEl.hidden=false;
+  if(isGate(ui.route.view)){ app.innerHTML=ui.route.view==='auth'?authView():ui.route.view==='setup'?setupView():ui.route.view==='paywall'?paywallView():ui.route.view==='welcome'?welcomeView():loadingView(); tabsEl.hidden=true; document.body.classList.remove('has-nav'); ui.lastRoute=ui.route.view; document.body.classList.remove('wi-on'); return; }
+  tabsEl.hidden=false; document.body.classList.add('has-nav');
   const r=ui.route; let c=null;
   if(r.view==='class'){c=findClass(r.id); if(!c) ui.route={view:'home'};}
   app.innerHTML=ui.route.view==='settings'?settingsView():ui.route.view==='friends'?friendsView():ui.route.view==='class'?classView(c):ui.route.view==='dash'?dashView():homeView();
+  app.dataset.view=ui.route.view;
   const rk=ui.route.view+(ui.route.id||'');
   if(rk!==ui.lastRoute&&!reduced()){app.classList.remove('enter');void app.offsetWidth;app.classList.add('enter');} else if(rk===ui.lastRoute) app.classList.remove('enter');
   ui.lastRoute=rk; countUp(); if(ui.route.view==='dash') wireChart();
@@ -1261,6 +1313,8 @@ function chartSvg(m,W){
 }
 function wireChart(){
   const wrap=document.querySelector('.chart-wrap'); if(!wrap||!ui.chart) return;
+  // On a computer the chart sits in a column, so draw it again at that column's width.
+  const fit=Math.floor(wrap.clientWidth); if(WIDE.matches&&fit>0&&Math.abs(fit-ui.chart.W)>2) wrap.querySelector('svg').outerHTML=chartSvg(ui.chart.m,fit);
   const {m,X,Y,P,W,vis}=ui.chart, svg=wrap.querySelector('svg'), tip=wrap.querySelector('.tip'), xh=svg.querySelector('.xh'), dots=svg.querySelector('.xdots');
   const dates=[...new Set([nstr(m.start),...vis.flatMap(x=>x.pts.map(p=>p.d)).filter(d=>dnum(d)>=m.start)])].sort();
   const hide=()=>{tip.hidden=true;xh.setAttribute('visibility','hidden');dots.innerHTML='';};
@@ -1301,21 +1355,20 @@ function dashView(){
   const recent=items.filter(x=>x.i.date&&x.i.date<=T).sort((a,b)=>a.i.date<b.i.date?1:a.i.date>b.i.date?-1:0).slice(0,5).map(x=>{
     const w=classGrade(x.c,false,null,asOf(x.i.date)), wo=classGrade(x.c,false,null,i=>i!==x.i&&(!i.date||i.date<=x.i.date)), eff=w==null||wo==null?null:w-wo;
     return `<button class="row tap" data-act="open" data-id="${x.c.id}"><span class="main"><div class="t">${esc(x.i.name)}</div><div class="s num">${esc(x.c.name)} · ${shortDate(x.i.date)} · ${+x.i.score} / ${+x.i.max}</div></span><span class="chg num ${eff==null||Math.abs(eff)<.05?'':eff>0?'up':'down'}">${eff==null?'':(eff>=0?'+':'−')+Math.abs(eff).toFixed(1)+'%'}</span></button>`;}).join('');
-  return `<header class="lt"><div><div class="eyebrow">${dateTitle} · ${esc(s.name)}</div><h1>Hi ${esc(firstName()||'there')}</h1></div></header>
+  const top=`<header class="lt"><div><div class="eyebrow">${dateTitle} · ${esc(s.name)}</div><h1>Hi ${esc(firstName()||'there')}</h1></div></header>
   ${semOver(s)?endedBanner(s,true):''}
   ${ui.pay&&ui.pay.state==='trial'?`<section class="glass list">${trialRow()}</section>`:''}
   <section class="tiles"><div class="tile glass"><small>Semester GPA</small><b class="num" ${gNow!=null?`data-count="1" data-key="dgpa" data-val="${gNow.toFixed(2)}" data-dec="2"`:''}>${gNow!=null?gNow.toFixed(2):'–'}</b>${delta(gNow,gMo,2,'')}${gMo!=null&&gNow!=null?` since ${shortDate(mo)}</span>`:''}</div>
    <div class="tile glass"><small>Average</small><b class="num">${aNow!=null?`<span data-count="1" data-key="davg" data-val="${f1(aNow)}" data-dec="1">${f1(aNow)}</span>%`:'–'}</b>${delta(aNow,aWk,1,'')}${aWk!=null&&aNow!=null?` since ${shortDate(wk)}</span>`:''}</div>
-   <div class="tile glass"><small>Graded</small><b class="num">${items.length}</b><span class="d">${recentN} since ${shortDate(wk)}</span></div></section>
-  ${headsUp(warns)}
-  ${progressCard(s)}
-  <section class="glass card"><div class="ch-head"><h2>Grade history</h2><div class="seg small">${[['1m','1M'],['3m','3M'],['sem','Semester']].map(([v,l])=>`<button data-act="range" data-v="${v}" class="${ui.range===v?'on':''}">${l}</button>`).join('')}</div></div>
+   <div class="tile glass"><small>Graded</small><b class="num">${items.length}</b><span class="d">${recentN} since ${shortDate(wk)}</span></div></section>`;
+  const chartCard=`<section class="glass card"><div class="ch-head"><h2>Grade history</h2><div class="seg small">${[['1m','1M'],['3m','3M'],['sem','Semester']].map(([v,l])=>`<button data-act="range" data-v="${v}" class="${ui.range===v?'on':''}">${l}</button>`).join('')}</div></div>
    ${m.series.length?`<div class="legend">${m.series.map(x=>`<button class="lg ${ui.focus&&ui.focus!==x.c.id?'dim':''}" data-act="focus" data-id="${x.c.id}" aria-pressed="${ui.focus===x.c.id}"><i style="background:${x.col}"></i>${esc(x.c.name)}</button>`).join('')}</div>
    <div class="chart-wrap">${chartSvg(m,W)}<div class="tip" hidden></div></div>`:''}
    <p class="note">${!m.series.length?'Add grades to see your history here.':!anyDated?'Your chart fills in as you add grades with a date. Assignments without a date count as before your first dated grade.':`Each line is a class's grade after each graded day. Gray lines mark letter cutoffs. Tap a class to show only that one${ui.focus?', or tap it again to show all':''}.`}</p>
-   ${semOver(s)?'':undatedN?`<div class="dates-cta"><span class="meta">${undatedN} assignment${undatedN===1?' has':'s have'} no date yet.</span><button class="btn" data-act="dates">Add dates</button></div>`:items.length?`<div><button class="btn ghost" data-act="dates">Edit assignment dates</button></div>`:''}</section>
-  ${rows?`<section><div class="sec-h"><span>Classes</span><span>Since ${shortDate(wk)}</span></div><div class="glass list">${rows}</div></section>`:''}
-  <section><div class="sec-h"><span>Recently graded</span></div><div class="glass list">${recent||`<div class="empty"><div>Assignments you add with a date show up here.</div></div>`}</div></section>`;
+   ${semOver(s)?'':undatedN?`<div class="dates-cta"><span class="meta">${undatedN} assignment${undatedN===1?' has':'s have'} no date yet.</span><button class="btn" data-act="dates">Add dates</button></div>`:items.length?`<div><button class="btn ghost" data-act="dates">Edit assignment dates</button></div>`:''}</section>`;
+  const classesSec=rows?`<section><div class="sec-h"><span>Classes</span><span>Since ${shortDate(wk)}</span></div><div class="glass list">${rows}</div></section>`:'';
+  const recentSec=`<section><div class="sec-h"><span>Recently graded</span></div><div class="glass list">${recent||`<div class="empty"><div>Assignments you add with a date show up here.</div></div>`}</div></section>`;
+  return top+(WIDE.matches?cols(chartCard+progressCard(s),headsUp(warns)+classesSec+recentSec):headsUp(warns)+progressCard(s)+chartCard+classesSec+recentSec);
 }
 let resizeT=null; window.addEventListener('resize',()=>{clearTimeout(resizeT);resizeT=setTimeout(()=>{if(ui.route.view==='dash'&&!document.querySelector('.scrim')) render();},200);});
 

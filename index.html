@@ -15,6 +15,9 @@
 <meta property="og:image:alt" content="Grade Book: a semester GPA of 3.75 with four class grades">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-adsense-account" content="ca-pub-1209404204256861">
+<!-- Clickjacking guard. GitHub Pages can't send X-Frame-Options, so the page stays hidden when another site loads it in a frame. -->
+<style id="noframe">html{display:none!important}</style>
+<script>if(window.top===window.self){document.getElementById('noframe').remove();}else{try{window.top.location.href=window.location.href;}catch(e){}}</script>
 <meta name="theme-color" content="#ffffff"><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <style>
 /* Layout: one-column iOS app, large title, light grouped cards on a plain white page, floating tab bar. Single light theme by choice. */
@@ -492,7 +495,9 @@ function migrate(){ if(S&&S.name===undefined) S.name=''; }
 
 /* ---------- accounts (Supabase) ---------- */
 const CFG=(()=>{const c=window.GB_SUPABASE; return c&&/^https:\/\//.test(c.url||'')&&c.key&&!/PASTE/.test(c.key)?c:null;})();
-const SB_LIB='https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.57.4/+esm';
+// Libraries are copies kept in this repo (vendor/), not loaded from a CDN, so a hacked CDN can't change them.
+const SB_LIB='/vendor/supabase-js-2.57.4.js';
+const loadScript=src=>new Promise((res,rej)=>{const sc=document.createElement('script');sc.src=src;sc.onload=res;sc.onerror=rej;document.head.appendChild(sc);});
 let sb=null, curUid=null;
 const isGate=v=>v==='loading'||v==='auth'||v==='setup'||v==='paywall'||v==='welcome';
 // Windows 1000px and wider get a sidebar (CSS only). From 1200px the main pages also split into two columns.
@@ -567,7 +572,7 @@ function useLocal(){
 async function boot(){
   if(!CFG){ useLocal(); return; }
   try{
-    const lib=await import(SB_LIB);
+    await loadScript(SB_LIB); const lib=window.supabase; if(!lib||!lib.createClient) throw new Error('Supabase library missing');
     sb=lib.createClient(CFG.url,CFG.key,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
     sb.auth.onAuthStateChange((ev,session)=>{
       // Supabase asks that no other Supabase calls run inside this callback, so hand off.
@@ -1846,7 +1851,7 @@ async function saveBlob(name,blob){
 }
 function loadJsPDF(){
   if(window.jspdf) return Promise.resolve(window.jspdf);
-  return new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';sc.onload=()=>window.jspdf?res(window.jspdf):rej(new Error('missing'));sc.onerror=rej;document.head.appendChild(sc);});
+  return loadScript('/vendor/jspdf-2.5.1.umd.min.js').then(()=>window.jspdf||Promise.reject(new Error('missing')));
 }
 function reportSheet(){
   let semId=sem().id, cv=null;

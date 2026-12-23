@@ -147,9 +147,9 @@ How it works:
 - Saving grades needs `free_forever`, `paid_at`, or a `trial_ends_at` in the future. Reading, deleting, and downloading grades always work.
 - To give someone more free time, set their `trial_ends_at` later in the SQL Editor, for example `update public.access set trial_ends_at = now() + interval '3 days' where user_id = (select id from auth.users where lower(email) = 'friend@example.com');`.
 - `supabase/functions/stripe-webhook` gets Stripe's `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded` and `charge.refund.updated` events (the last one gives access back if a refund is cancelled or fails), checks the `Stripe-Signature` header, and sets or clears `paid_at`. It finds the account from the checkout's `client_reference_id`, which the app adds to the Payment Link.
-- `supabase/functions/lemon-webhook` is from when payments went through Lemon Squeezy. It still works for old Lemon Squeezy orders but gets no new ones.
-- `supabase/functions/cancel-trial` is left over from the free trial. The app no longer calls it.
+- The old `lemon-webhook` and `cancel-trial` Edge Functions (from the Lemon Squeezy days) were retired in December 2026. If they still show under Edge Functions in Supabase, they only answer "410 Gone"; delete them there.
 - `supabase/functions/delete-account` runs when someone taps Delete account in Settings. It deletes the account; the grades and access rows go with it.
+- `vendor/` holds copies of the two libraries the app loads: `supabase-js-2.57.4.js` (from the npm package `@supabase/supabase-js@2.57.4`, file `dist/umd/supabase.js`) and `jspdf-2.5.1.umd.min.js` (from `jspdf@2.5.1`, file `dist/jspdf.umd.min.js`). Both are MIT licensed. They're kept here so a hacked CDN can't change the code the app runs. To update one, download the new version from npm, replace the file, and change its name in `index.html`.
 - `icon.svg`, `favicon.ico`, `icon-192.png`, `icon-512.png` and `apple-touch-icon.png` are the site icons. `og.png` is the picture shown when someone shares the link.
 - `terms.html` and `privacy.html` are the Terms and Privacy Policy. Their contact address is grade-book@foundable.app.
 

@@ -358,7 +358,7 @@ mark{background:rgba(255,204,0,.38);color:inherit;border-radius:3px;padding:0 1p
   .fcards{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
   body.has-nav .app[data-view="settings"]{max-width:760px}
   .scrim{align-items:center;padding:32px}
-  .sheet{max-width:560px;max-height:min(86vh,880px);border-radius:24px;background:#fff;padding:14px 24px 24px;box-shadow:0 24px 60px rgba(0,0,0,.18);animation:pop .2s cubic-bezier(.2,.9,.3,1)}
+  .sheet{max-width:560px;max-height:min(86vh,880px);border-radius:24px;background:#fff;padding:14px 24px 24px;box-shadow:0 24px 60px rgba(0,0,0,.18);animation:dlg-in .2s cubic-bezier(.2,.9,.3,1)}
   .sheet .grab{display:none}
   body.has-nav .toast{left:calc(50% + var(--side)/2)}
 }
@@ -380,7 +380,7 @@ mark{background:rgba(255,204,0,.38);color:inherit;border-radius:3px;padding:0 1p
   .row.tap:hover,.tab:not(.on):hover{background:rgba(118,118,128,.08)}
   .chip:not(.on):hover,.navbtn:hover{filter:brightness(.96)}
 }
-@keyframes pop{from{opacity:0;transform:translateY(10px) scale(.98)}}
+@keyframes dlg-in{from{opacity:0;transform:translateY(10px) scale(.98)}}
 </style>
 
 <div class="wall"></div>

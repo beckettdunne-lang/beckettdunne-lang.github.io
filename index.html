@@ -15,6 +15,7 @@
 <meta property="og:image:alt" content="Grade Book: a semester GPA of 3.75 with four class grades">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="google-adsense-account" content="ca-pub-1209404204256861">
+<script type="importmap">{"imports":{"three":"/vendor/three/three-0.169.0.module.min.js","three/addons/environments/RoomEnvironment.js":"/vendor/three/RoomEnvironment-0.169.0.js"}}</script>
 <!-- Clickjacking guard. GitHub Pages can't send X-Frame-Options, so the page stays hidden when another site loads it in a frame. -->
 <style id="noframe">html{display:none!important}</style>
 <script>if(window.top===window.self){document.getElementById('noframe').remove();}else{try{window.top.location.href=window.location.href;}catch(e){}}</script>
@@ -335,6 +336,9 @@ mark{background:rgba(255,204,0,.38);color:inherit;border-radius:3px;padding:0 1p
 @keyframes toast{0%{opacity:0;transform:translate(-50%,-12px)}8%,85%{opacity:1;transform:translate(-50%,0)}100%{opacity:0;transform:translate(-50%,-12px)}}
 @keyframes up{from{transform:translateY(100%)}}
 @keyframes fade{from{opacity:0}}
+body.hero-wait #app,body.hero-on #app{visibility:hidden}
+body.hero-on{overflow:hidden}
+.wel-h{font-size:46px;line-height:1;letter-spacing:-.035em;font-weight:600;background:linear-gradient(#0b1733,#1f6fff);-webkit-background-clip:text;background-clip:text;color:transparent;padding-bottom:4px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 @media (max-width:420px){.big{font-size:46px}.ring{width:100px;height:100px}.sum{gap:14px;padding:16px}}
 /* Computer layout. From 1000px: a sidebar instead of the tab bar, and pop-ups in the middle of the screen.
@@ -557,6 +561,22 @@ async function payCheck(manual){
   if(hasAccess()){ afterLoad(); if(!manual) toast("Your payment hasn't shown up yet. It can take a minute."); return; }
   ui.payMsg=manual?'No payment found yet. If you just paid, wait a minute and try again.':'Your payment hasn\'t shown up yet. It can take a minute. Tap "I already paid" to check again.';
   render();
+}
+// The glass homepage (hero.js) covers the welcome screen when WebGL2 works and motion is allowed.
+// Otherwise, or if it fails to load, the plain welcome screen below shows.
+let hero=null, heroTried=false;
+const heroOK=()=>{ if(reduced()) return false; try{ return !!document.createElement('canvas').getContext('webgl2'); }catch(e){ return false; } };
+function heroSync(on){
+  const b=document.body;
+  if(!on){ if(hero) hero.hide(); b.classList.remove('hero-on','hero-wait'); return; }
+  if(hero){ hero.show(); b.classList.add('hero-on'); return; }
+  if(heroTried||!heroOK()) return;
+  heroTried=true; b.classList.add('hero-wait');
+  const giveUp=setTimeout(()=>b.classList.remove('hero-wait'),5000);
+  import('/hero.js').then(m=>m.createHero()).then(h=>{
+    clearTimeout(giveUp); b.classList.remove('hero-wait'); hero=h;
+    if(h&&ui.route.view==='welcome'){ h.show(); b.classList.add('hero-on'); }
+  }).catch(()=>{ clearTimeout(giveUp); b.classList.remove('hero-wait'); });
 }
 const legalLinks=()=>`<p class="note" style="text-align:center"><a href="terms.html">Terms</a> · <a href="privacy.html">Privacy</a></p>`;
 function afterLoad(){
@@ -1179,8 +1199,8 @@ function setupView(){
 
 function welcomeView(){
   const pts=[['Track every class','Use category weights or points, the way your teacher grades.'],['See your GPA','Plus a chart of how each grade has changed over the semester.'],['Plan for the final','See the score you need on the final for each letter grade.','<a href="/final-exam-calculator.html" style="color:var(--accent);font-weight:600">Try the free final exam calculator</a>'],['Try what-if scores','Check how a test could change your grade before you get it back.'],['Use it anywhere','Your grades save to your account, so they show up on your phone and your computer. Only you can see them.']];
-  return `<header class="lt" style="padding-top:40px"><div><div class="eyebrow">gradebook.fun</div><h1>Grade Book</h1></div>
-   <p class="note" style="font-size:16px">A simple place to keep your grades and work out your GPA.</p></header>
+  return `<header class="lt" style="padding-top:40px"><div><div class="eyebrow" style="color:var(--accent)">Grade Book · gradebook.fun</div><h1 class="wel-h">Your grades,<br>in one place.</h1></div>
+   <p class="note" style="font-size:16px">Track every class, see your GPA, and find the score you need on the final.</p></header>
   <section class="glass list">${pts.map(([t,d,l])=>`<div class="row"><span class="main"><div class="t">${t}</div><div class="s">${d}</div>${l?`<div class="s">${l}</div>`:''}</span></div>`).join('')}</section>
   <p class="note" style="font-size:15px;padding:0 4px">Try it free for 1 day, no card needed. After that, Grade Book costs ${PRICE}, paid once. There's no subscription and no monthly fee, and you're never charged automatically.</p>
   <button class="btn block" data-act="auMode" data-v="up">Create an account</button>
@@ -1239,8 +1259,8 @@ const ICON_S='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 function render(){
   const tabsEl=document.getElementById('tabs');
   if(!S&&!isGate(ui.route.view)){ afterLoad(); return; }
-  if(isGate(ui.route.view)){ app.innerHTML=ui.route.view==='auth'?authView():ui.route.view==='setup'?setupView():ui.route.view==='paywall'?paywallView():ui.route.view==='welcome'?welcomeView():loadingView(); tabsEl.hidden=true; document.body.classList.remove('has-nav'); ui.lastRoute=ui.route.view; document.body.classList.remove('wi-on'); return; }
-  tabsEl.hidden=false; document.body.classList.add('has-nav');
+  if(isGate(ui.route.view)){ app.innerHTML=ui.route.view==='auth'?authView():ui.route.view==='setup'?setupView():ui.route.view==='paywall'?paywallView():ui.route.view==='welcome'?welcomeView():loadingView(); tabsEl.hidden=true; document.body.classList.remove('has-nav'); ui.lastRoute=ui.route.view; document.body.classList.remove('wi-on'); heroSync(ui.route.view==='welcome'); return; }
+  heroSync(false); tabsEl.hidden=false; document.body.classList.add('has-nav');
   const r=ui.route; let c=null;
   if(r.view==='class'){c=findClass(r.id); if(!c) ui.route={view:'home'};}
   app.innerHTML=ui.route.view==='settings'?settingsView():ui.route.view==='friends'?friendsView():ui.route.view==='class'?classView(c):ui.route.view==='dash'?dashView():homeView();

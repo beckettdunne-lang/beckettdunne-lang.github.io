@@ -151,6 +151,7 @@ How it works:
 - `supabase/functions/delete-account` runs when someone taps Delete account in Settings. It deletes the account; the grades and access rows go with it.
 - `vendor/` holds copies of the two libraries the app loads: `supabase-js-2.57.4.js` (from the npm package `@supabase/supabase-js@2.57.4`, file `dist/umd/supabase.js`) and `jspdf-2.5.1.umd.min.js` (from `jspdf@2.5.1`, file `dist/jspdf.umd.min.js`). Both are MIT licensed. They're kept here so a hacked CDN can't change the code the app runs. To update one, download the new version from npm, replace the file, and change its name in `index.html`.
 - `icon.svg`, `favicon.ico`, `icon-192.png`, `icon-512.png` and `apple-touch-icon.png` are the site icons. `og.png` is the picture shown when someone shares the link.
+- `final-exam-calculator.html` is a free calculator page that works without an account. It shows the score needed on the final for each letter grade. The homepage links to it under "Plan for the final".
 - `terms.html` and `privacy.html` are the Terms and Privacy Policy. Their contact address is grade-book@foundable.app.
 
 ## Semesters

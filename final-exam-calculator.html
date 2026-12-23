@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>Final Exam Calculator: What Score Do You Need? | Grade Book</title>
+<meta name="description" content="Free final exam calculator. Enter your current grade and the final exam's weight to see the score you need for each letter grade.">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+:root{--bg:#fff;--fg:#101217;--fg2:#5b5f6d;--fg3:#8c909c;--sep:rgba(60,60,67,.13);--fill:rgba(118,118,128,.12);
+  --glass:rgba(242,242,247,.82);--stroke:rgba(0,0,0,.05);--shadow:0 6px 20px rgba(30,40,80,.06),0 1px 2px rgba(30,40,80,.05);
+  --accent:#007aff;--green:#28a745;--orange:#e08600;--red:#e5332a;--on-accent:#fff;--r:26px;color-scheme:light;
+  --font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-d:-apple-system,BlinkMacSystemFont,"SF Pro Display","Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--font);font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
+main{max-width:680px;margin:0 auto;padding:32px 16px 64px}
+a{color:var(--accent)}
+input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:10px}
+.back{display:inline-block;margin-bottom:20px;font-weight:600;text-decoration:none}
+h1{font-family:var(--font-d);font-size:32px;line-height:1.15;letter-spacing:-.02em;margin:0 0 6px}
+.lede{color:var(--fg2);margin:0 0 24px}
+h2{font-size:19px;margin:32px 0 8px;padding-top:20px;border-top:1px solid var(--sep)}
+.num{font-variant-numeric:tabular-nums}
+.card{background:var(--glass);border:1px solid var(--stroke);box-shadow:var(--shadow),inset 0 1px 0 rgba(255,255,255,.35);border-radius:var(--r)}
+
+/* Inputs */
+.inputs{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:16px}
+.field label{display:block;font-size:13px;font-weight:600;color:var(--fg2);text-transform:uppercase;letter-spacing:.05em;margin:0 0 6px 4px}
+.field input{width:100%;border:0;background:#fff;border-radius:14px;padding:12px 14px;font-size:22px;font-weight:650;outline:none;box-shadow:inset 0 0 0 1px var(--sep)}
+.field input:focus{box-shadow:inset 0 0 0 2px var(--accent)}
+@media (max-width:420px){.inputs{grid-template-columns:1fr}}
+
+/* Results */
+#results{margin-top:16px}
+.range{display:flex;gap:10px;margin-bottom:12px}
+.range p{flex:1;margin:0;background:var(--fill);border-radius:14px;padding:10px 14px;font-size:15px}
+.range b{font-size:18px}
+.msg{margin:0;padding:16px;font-weight:600}
+table{width:100%;border-collapse:separate;border-spacing:0;overflow:hidden}
+caption{text-align:left;font-size:13px;font-weight:600;color:var(--fg2);text-transform:uppercase;letter-spacing:.05em;padding:14px 16px 4px}
+th,td{text-align:left;padding:11px 16px;vertical-align:middle}
+thead th{font-size:13px;font-weight:600;color:var(--fg2);border-bottom:1px solid var(--sep)}
+tbody tr+tr th,tbody tr+tr td{border-top:1px solid var(--sep)}
+tbody th{font-weight:600;white-space:nowrap;width:1%}
+.badge{display:inline-grid;place-items:center;min-width:38px;height:30px;padding:0 8px;border-radius:10px;color:#fff;font-weight:700;font-size:15px;margin-right:8px;vertical-align:middle}
+.g-A{background:var(--green)} .g-B{background:var(--accent)} .g-C{background:var(--orange)} .g-D{background:var(--red)}
+.cut{color:var(--fg2);font-weight:500;font-size:14px}
+td .sub{display:block;font-size:13px;color:var(--fg2)}
+.ok{color:var(--green);font-weight:600}
+.no{color:var(--fg2);font-weight:600}
+.need{font-weight:600}
+.note{font-size:14px;color:var(--fg2);margin:12px 4px 0}
+
+/* Call to action */
+.cta{padding:20px;margin-top:12px}
+.cta h2{margin:0 0 8px;padding:0;border:0}
+.cta p{margin:0 0 16px}
+.btn{display:inline-block;padding:12px 18px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-weight:600;text-decoration:none}
+.btn:hover{filter:brightness(1.06)}
+.foot{margin-top:40px;color:var(--fg2);font-size:14px}
+</style>
+</head>
+<body>
+<main>
+<a class="back" href="./">‹ Grade Book</a>
+<h1>Final exam calculator</h1>
+<p class="lede">Enter your grade so far and how much the final is worth. See the score you need on the final for each letter grade.</p>
+
+<form class="card inputs" id="calc" novalidate onsubmit="return false">
+  <div class="field">
+    <label for="current">Current grade (%)</label>
+    <input id="current" class="num" type="number" inputmode="decimal" min="0" max="100" step="any" value="82">
+  </div>
+  <div class="field">
+    <label for="weight">Final exam weight (%)</label>
+    <input id="weight" class="num" type="number" inputmode="decimal" min="0" max="100" step="any" value="20">
+  </div>
+</form>
+
+<div id="results" aria-live="polite">
+  <noscript><p class="msg card">Turn on JavaScript to see the scores you need.</p></noscript>
+</div>
+
+<p class="note">Assumes your current grade covers all the work except the final, and that the final counts for the weight you entered. Your teacher's grading scale may differ.</p>
+
+<section class="card cta">
+  <h2>Track every class, not just one final</h2>
+  <p>Grade Book tracks your grades by category weights or points, shows your GPA and how each grade has changed over the semester, and shows the score you need on the final for each letter grade. Try it free for 1 day, no card needed. After that, Grade Book costs $5, paid once. There's no subscription and no monthly fee, and you're never charged automatically.</p>
+  <a class="btn" href="/">Create an account</a>
+</section>
+
+<p class="foot"><a href="terms.html">Terms</a> · <a href="privacy.html">Privacy Policy</a> · <a href="./">Back to Grade Book</a></p>
+</main>
+<script>
+(function(){
+  // Standard scale. F is below 60 and isn't shown.
+  var SCALE=[['A',93],['A−',90],['B+',87],['B',83],['B−',80],['C+',77],['C',73],['C−',70],['D+',67],['D',63],['D−',60]];
+  var cur=document.getElementById('current'), wt=document.getElementById('weight'), out=document.getElementById('results');
+  var EPS=1e-9;
+
+  // Round a needed score up to one decimal. A value within 0.05 of a tenth (in tenths) counts as that tenth,
+  // so float noise like 87.0000001 shows as 87.0, while 78.33 still rounds up to 78.4.
+  function upTenth(x){var t=x*10, r=Math.round(t); return (Math.abs(t-r)<=0.05?r:Math.ceil(t))/10;}
+  // Possible overall grades round down the same way, so "highest possible" never shows a cutoff it doesn't reach.
+  function downTenth(x){var t=x*10, r=Math.round(t); return (Math.abs(t-r)<=0.05?r:Math.floor(t))/10;}
+  function pct(x){return x.toFixed(1)+'%';}
+  function read(el){var v=el.value.trim(); if(v==='') return null; var n=Number(v); return isFinite(n)?n:null;}
+  function msg(text){out.innerHTML='<p class="msg card"></p>'; out.firstChild.textContent=text;}
+
+  function update(){
+    var c=read(cur), w=read(wt);
+    if(c===null||c<0||c>100) return msg('Enter your current grade, from 0% to 100%.');
+    if(w===null||w<=0) return msg('Enter a final exam weight above 0%.');
+    if(w>100) return msg('Enter a final exam weight of 100% or less.');
+    var f=w/100, base=c*(1-f), lo=base, hi=base+100*f;
+    var rows=SCALE.map(function(g){
+      var need=(g[1]-base)/f, cell;
+      if(need<=EPS) cell='<span class="ok">Already secured</span><span class="sub">A 0 on the final still keeps this grade.</span>';
+      else if(need>100+EPS) cell='<span class="no">Not reachable</span><span class="sub">even 100% on the final gives you '+pct(downTenth(hi))+'</span>';
+      else cell='<span class="need num">'+pct(upTenth(need))+' on the final</span>';
+      return '<tr><th scope="row"><span class="badge g-'+g[0][0]+'">'+g[0]+'</span><span class="cut num">'+g[1]+'%</span></th><td>'+cell+'</td></tr>';
+    }).join('');
+    out.innerHTML='<div class="range num"><p>Lowest possible grade: <b>'+pct(downTenth(lo))+'</b></p><p>Highest possible grade: <b>'+pct(downTenth(hi))+'</b></p></div>'+
+      '<table class="card"><caption>Grading scale and score needed</caption><thead><tr><th scope="col">Grade</th><th scope="col">Score needed on the final</th></tr></thead><tbody>'+rows+'</tbody></table>';
+  }
+  cur.addEventListener('input',update); wt.addEventListener('input',update);
+  update();
+})();
+</script>
+</body>
+</html>

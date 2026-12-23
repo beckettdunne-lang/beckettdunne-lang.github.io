@@ -1178,10 +1178,10 @@ function setupView(){
 }
 
 function welcomeView(){
-  const pts=[['Track every class','Use category weights or points, the way your teacher grades.'],['See your GPA','Plus a chart of how each grade has changed over the semester.'],['Plan for the final','See the score you need on the final for each letter grade.'],['Try what-if scores','Check how a test could change your grade before you get it back.'],['Use it anywhere','Your grades save to your account, so they show up on your phone and your computer. Only you can see them.']];
+  const pts=[['Track every class','Use category weights or points, the way your teacher grades.'],['See your GPA','Plus a chart of how each grade has changed over the semester.'],['Plan for the final','See the score you need on the final for each letter grade.','<a href="/final-exam-calculator.html" style="color:var(--accent);font-weight:600">Try the free final exam calculator</a>'],['Try what-if scores','Check how a test could change your grade before you get it back.'],['Use it anywhere','Your grades save to your account, so they show up on your phone and your computer. Only you can see them.']];
   return `<header class="lt" style="padding-top:40px"><div><div class="eyebrow">gradebook.fun</div><h1>Grade Book</h1></div>
    <p class="note" style="font-size:16px">A simple place to keep your grades and work out your GPA.</p></header>
-  <section class="glass list">${pts.map(([t,d])=>`<div class="row"><span class="main"><div class="t">${t}</div><div class="s">${d}</div></span></div>`).join('')}</section>
+  <section class="glass list">${pts.map(([t,d,l])=>`<div class="row"><span class="main"><div class="t">${t}</div><div class="s">${d}</div>${l?`<div class="s">${l}</div>`:''}</span></div>`).join('')}</section>
   <p class="note" style="font-size:15px;padding:0 4px">Try it free for 1 day, no card needed. After that, Grade Book costs ${PRICE}, paid once. There's no subscription and no monthly fee, and you're never charged automatically.</p>
   <button class="btn block" data-act="auMode" data-v="up">Create an account</button>
   <div style="display:grid;justify-items:center"><button class="addrow" data-act="auMode" data-v="in" style="font-size:15px">Already have an account? Sign in</button></div>
